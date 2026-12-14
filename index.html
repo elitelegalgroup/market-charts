@@ -45,6 +45,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
   <div id="rsi"></div>
 </section>
 <aside>
+  <form id="srch" class="filters" style="gap:4px;position:static;border-bottom:0;padding-bottom:0"><input id="sq" list="syms" placeholder="Search any coin, e.g. SOL" autocapitalize="characters" autocomplete="off" style="flex:1;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:inherit;font-size:16px"><button>Open chart</button><datalist id="syms"></datalist></form>
   <div class="filters" style="flex-wrap:wrap">
     <div id="tabs" style="display:flex;gap:4px"><button data-m="g" class="on">Top gainers</button><button data-m="f">★ Favourites</button></div>
     <span id="gopt">Min vol <select id="minv"><option value="1000000">$1M</option><option value="5000000" selected>$5M</option><option value="20000000">$20M</option><option value="50000000">$50M</option></select></span>
@@ -150,6 +151,7 @@ async function gainers(){
   try{
     const t=await get('/api/v3/ticker/24hr');all={};
     t.forEach(x=>{if(x.symbol.endsWith('USDT')){all[x.symbol]=x;tick[x.symbol]=+x.priceChangePercent}});
+    if(!$('syms').children.length)$('syms').innerHTML=Object.keys(all).sort().map(k=>{const c=k.replace(/[^A-Z0-9]/g,'').replace(/USDT$/,'');return `<option value="${c}">`}).join('');
     const rows=render();
     $('upd').textContent='Updated '+new Date().toLocaleTimeString();showErr('');
     if(!sym&&rows.length)load(String(rows[0].symbol).replace(/[^A-Z0-9]/g,''));
@@ -164,6 +166,10 @@ $('addf').addEventListener('submit',e=>{e.preventDefault();let s=$('addc').value
   if(!s.endsWith('USDT'))s+='USDT';
   if(Object.keys(all).length&&!all[s]){showErr(s.replace(/USDT$/,'')+' has no USDT pair on Binance.');return}
   if(!favs.includes(s)){favs.push(s);saveFavs()}$('addc').value='';showErr('');render();load(s)});
+$('srch').addEventListener('submit',e=>{e.preventDefault();let s=$('sq').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;
+  if(!s.endsWith('USDT'))s+='USDT';
+  if(Object.keys(all).length&&!all[s]){showErr(s.replace(/USDT$/,'')+' has no USDT pair on Binance.');return}
+  $('sq').value='';$('sq').blur();showErr('');load(s);if(innerWidth<=800)scrollTo({top:0,behavior:'smooth'})});
 $('minv').addEventListener('change',render);
 setMode(mode);
 gainers();setInterval(gainers,30000);
