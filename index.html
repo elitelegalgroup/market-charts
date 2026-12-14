@@ -38,7 +38,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 </style>
 </head>
 <body>
-<header><h1>Binance top gainers</h1><span id="upd">Loading…</span></header>
+<header><h1>Binance top gainers</h1><button id="tobt">Backtest ↓</button><span id="upd">Loading…</span></header>
 <main>
 <section id="chartWrap">
   <div class="bar"><strong id="sym">—</strong><span id="px"></span><span id="chg"></span><div id="tfs"></div></div>
@@ -58,6 +58,35 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
   <p class="m" style="padding:0 12px;font-size:12px">Tap ☆ to add a coin to Favourites. Favourites are saved in this browser. Prices refresh every 30s.</p>
 </aside>
 </main>
+<style>
+#backtest{padding:20px 14px 40px;max-width:1100px}
+#backtest h2{margin:0 0 6px;font-size:22px;color:var(--acc)}
+#backtest .filters{position:static;background:none;border:0;padding:10px 0;flex-wrap:wrap}
+#backtest table{margin-top:6px}#backtest td,#backtest th{text-align:right}#backtest td:first-child,#backtest th:first-child{text-align:left}
+#backtest ul{margin:8px 0;padding-left:20px;color:var(--mute);font-size:14px}#backtest li{margin:4px 0}
+.best{background:#16261f}
+</style>
+<section id="backtest">
+  <h2>Backtest</h2>
+  <p class="m" style="margin:0">Tests three long-only strategies on recent Binance candles at the chart's current timeframe. Each coin gets the last 1,000 candles (about 3.5 days on 5m). Results include Binance's 0.1% spot fee each way. Past results don't guarantee future ones.</p>
+  <div class="filters">Coins
+    <select id="btu"><option value="g">Current top gainers (25)</option><option value="f">My favourites</option><option value="m">Majors: BTC, ETH, SOL, BNB, XRP, DOGE</option></select>
+    <button id="btgo" class="on">Run backtest</button><span id="btst" class="m"></span>
+  </div>
+  <table class="stack"><thead><tr><th>Strategy</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th>Total R</th><th>Worst drawdown</th></tr></thead><tbody id="btres"><tr><td colspan="6" class="m" style="text-align:left">Press Run backtest.</td></tr></tbody></table>
+  <div class="filters">Show trades on chart
+    <select id="btm"><option value="">None</option><option value="A">A</option><option value="B">B</option><option value="C">C</option></select>
+    <span class="m">Arrow = entry, circle = exit (green win, red loss)</span>
+  </div>
+  <ul>
+    <li><b>A · Your setup:</b> a candle closes above the upper Bollinger Band, above EMA 50, on volume at least 1.5× its 20-bar average. Stop at the middle band.</li>
+    <li><b>B · Your setup + VWAP and EMA 9/21:</b> same as A, but only when price is also above VWAP and EMA 9 is above EMA 21.</li>
+    <li><b>C · Pullback:</b> uptrend (above EMA 50 and VWAP, EMA 9 above EMA 21); price dips to EMA 21 or VWAP, then a green candle closes back above EMA 9 on above-average volume. Stop under the last 3 candles' low.</li>
+    <li>All three: enter at the next candle's open, target 1.5× the risk (1.5R), exit after 24 candles if neither stop nor target is hit. One trade at a time per coin. If a candle hits both stop and target, it counts as a loss.</li>
+    <li><b>R</b> = profit or loss measured in units of what you risked. +1.5R is a full win, −1R a full loss. Avg R above 0 means the strategy made money after fees.</li>
+    <li><b>Top gainers caution:</b> those coins are chosen because they already went up, which flatters long strategies. Check the result on Majors too.</li>
+  </ul>
+</section>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 {
@@ -135,7 +164,7 @@ async function load(s){
     const p=candles.length?candles[candles.length-1].close:1,pr=dp(p);
     const pf={priceFormat:{type:'price',precision:pr,minMove:10**-pr}};
     [cs,e9,e21,e50,vw,bbU,bbM,bbL].forEach(x=>x.applyOptions(pf));
-    draw(true);chart.timeScale().scrollToRealTime();
+    draw(true);marks();chart.timeScale().scrollToRealTime();
     setPrice(p,tick[s]);showErr('');
   }catch(e){showErr('Could not load chart data from Binance ('+e.message+').');return}
   const sock=new WebSocket(`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@kline_${tf}`);ws=sock;
@@ -191,6 +220,70 @@ $('srch').addEventListener('submit',e=>{e.preventDefault();let s=$('sq').value.t
   if(Object.keys(all).length&&!all[s]){showErr(s.replace(/USDT$/,'')+' has no USDT pair on Binance.');return}
   $('sq').value='';$('sq').blur();showErr('');load(s);if(innerWidth<=800)scrollTo({top:0,behavior:'smooth'})});
 $('minv').addEventListener('change',render);
+const FEE=0.001,NAMES={A:'A · Your setup (BB + EMA 50 + volume)',B:'B · Your setup + VWAP & EMA 9/21',C:'C · Pullback to EMA 21 / VWAP'};
+function bt(c,st){
+  const n=c.length,tr=[];if(n<60)return tr;
+  const E9=ema(c,9),E21=ema(c,21),E50=ema(c,50),VW=vwap(c),[BU,BM]=bb(c),VM=sma(c,20,d=>d.volume),v=(a,i)=>a[i]?a[i].value:undefined;
+  let i=50;
+  while(i<n-2){
+    const d=c[i],e50=v(E50,i),bu=v(BU,i),bm=v(BM,i),vm=v(VM,i),vw=v(VW,i),e9=v(E9,i),e21=v(E21,i);
+    if([e50,bu,bm,vm,e9,e21].some(x=>x===undefined)){i++;continue}
+    let stop;
+    const brk=d.close>bu&&d.close>e50&&d.volume>1.5*vm;
+    if(st==='A'&&brk)stop=bm;
+    else if(st==='B'&&brk&&vw!==undefined&&d.close>vw&&e9>e21)stop=bm;
+    else if(st==='C'&&vw!==undefined&&d.close>e50&&d.close>vw&&e9>e21){
+      const lvl=Math.max(v(E21,i-1)||0,v(VW,i-1)||0);
+      if(c[i-1].low<=lvl*1.001&&d.close>d.open&&d.close>e9&&d.volume>vm)stop=Math.min(c[i].low,c[i-1].low,c[i-2].low)}
+    if(stop===undefined){i++;continue}
+    const en=c[i+1].open,risk=en-stop;
+    if(!(risk>0)||risk/en<0.001){i++;continue}
+    const tp=en+1.5*risk;let j=i+1,ex,why;
+    for(;j<n&&j<=i+24;j++){const k=c[j];if(k.low<=stop){ex=stop;why='stop';break}if(k.high>=tp){ex=tp;why='target';break}}
+    if(ex===undefined){if(i+24>=n)break;j=i+24;ex=c[j].close;why='time'}
+    tr.push({t0:c[i+1].time,t1:c[j].time,ts:c[i+1].t,r:(ex-en)/risk-(en+ex)*FEE/risk,why});
+    i=j+1;
+  }
+  return tr;
+}
+function stats(tr){
+  if(!tr.length)return null;tr=tr.slice().sort((a,b)=>a.ts-b.ts);
+  let cum=0,pk=0,dd=0,w=0;for(const t of tr){cum+=t.r;pk=Math.max(pk,cum);dd=Math.min(dd,cum-pk);if(t.r>0)w++}
+  return{n:tr.length,win:w/tr.length*100,avg:cum/tr.length,tot:cum,dd}
+}
+const sg=x=>(x>=0?'+':'')+x.toFixed(2);
+async function runBT(){
+  const u=$('btu').value,min=+$('minv').value;let syms;
+  if(u==='m')syms=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT'];
+  else if(u==='f')syms=favs.slice();
+  else syms=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0)
+    .sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,25).map(x=>x.symbol);
+  if(!syms.length){$('btst').textContent=u==='f'?'Add some favourites first.':'Gainers list not loaded yet, try again in a few seconds.';return}
+  $('btgo').disabled=true;const res={A:[],B:[],C:[]};let done=0,ok=0;
+  for(const s of syms){
+    try{const k=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=1000`);const c=k.map(toC).slice(0,-1);
+      for(const st of 'ABC')res[st].push(...bt(c,st));ok++}catch(e){}
+    $('btst').textContent=`Testing ${++done} of ${syms.length}…`}
+  const S={};for(const st of 'ABC')S[st]=stats(res[st]);
+  const best=Object.keys(S).filter(k=>S[k]).sort((a,b)=>S[b].avg-S[a].avg)[0];
+  $('btres').innerHTML=Object.keys(S).map(k=>{const x=S[k];
+    if(!x)return `<tr><td>${NAMES[k]}</td><td>0</td><td colspan="4" class="m">No trades triggered</td></tr>`;
+    return `<tr class="${k===best&&x.avg>0?'best':''}"><td>${NAMES[k]}</td><td>${x.n}</td><td>${x.win.toFixed(0)}%</td><td class="${x.avg>=0?'up':'dn'}">${sg(x.avg)}R</td><td class="${x.tot>=0?'up':'dn'}">${sg(x.tot)}R</td><td class="dn">${x.dd.toFixed(1)}R</td></tr>`}).join('');
+  const mins={'1m':1,'3m':3,'5m':5,'15m':15,'1h':60,'4h':240}[tf];
+  $('btst').textContent=`Tested ${ok} coins on ${tf} candles, about ${(1000*mins/1440).toFixed(1)} days each.`;
+  $('btgo').disabled=false;
+}
+function marks(){
+  const st=$('btm').value;
+  if(!st||candles.length<60){cs.setMarkers([]);return}
+  const m=[];for(const t of bt(candles.slice(0,-1),st)){
+    m.push({time:t.t0,position:'belowBar',color:'#f0b90b',shape:'arrowUp',text:st});
+    m.push({time:t.t1,position:'aboveBar',color:t.r>0?'#26a69a':'#ef5350',shape:'circle',text:sg(t.r)+'R'})}
+  m.sort((a,b)=>a.time-b.time);cs.setMarkers(m);
+}
+$('btgo').addEventListener('click',runBT);
+$('btm').addEventListener('change',marks);
+$('tobt').addEventListener('click',()=>$('backtest').scrollIntoView({behavior:'smooth'}));
 setMode(mode);
 gainers();setInterval(gainers,30000);
 }
