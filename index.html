@@ -50,7 +50,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
   <form id="srch" class="filters" style="gap:4px;position:static;border-bottom:0;padding-bottom:0"><input id="sq" list="syms" placeholder="Search any coin, e.g. SOL" autocapitalize="characters" autocomplete="off" style="flex:1;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:inherit;font-size:16px"><button>Open chart</button><datalist id="syms"></datalist></form>
   <div class="filters" style="flex-wrap:wrap">
     <div id="tabs" style="display:flex;gap:4px"><button data-m="g" class="on">Top gainers</button><button data-m="f">★ Favourites</button></div>
-    <span id="gopt">Min vol <select id="minv"><option value="1000000">$1M</option><option value="5000000" selected>$5M</option><option value="20000000">$20M</option><option value="50000000">$50M</option></select></span>
+    <span id="gopt">Min vol <select id="minv"><option value="100000">$100K</option><option value="1000000">$1M</option><option value="5000000" selected>$5M</option><option value="20000000">$20M</option><option value="50000000">$50M</option></select></span>
     <form id="addf" style="display:none;gap:4px;width:100%"><input id="addc" placeholder="Add coin, e.g. SOL" autocapitalize="characters" autocomplete="off" style="flex:1;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:inherit;font-size:16px"><button>Add</button></form>
   </div>
   <div id="err"></div>
@@ -206,6 +206,7 @@ $('tfs').innerHTML=TFS.map(t=>`<button data-tf="${t}" class="${t===tf?'on':''}">
 $('tfs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;
   document.querySelectorAll('#tfs button').forEach(x=>x.classList.toggle('on',x===b));if(sym)load(sym)});
 
+const stable=x=>/^(USDC|FDUSD|TUSD|USDP|DAI|BUSD|USD1|RWUSD|USDE|PYUSD|EUR|AEUR|EURI|BFUSD|XUSD|USDS|USTC|PAXG|XAUT)USDT$/.test(x.symbol)||(Math.abs(+x.lastPrice-1)<0.03&&+x.highPrice/+x.lowPrice<1.01);
 let all={},mode='g',favs=[];
 try{favs=JSON.parse(localStorage.getItem('favs')||'[]')}catch(e){}
 try{if(localStorage.getItem('mode')==='f')mode='f'}catch(e){}
@@ -214,7 +215,7 @@ function render(){
   const min=+$('minv').value;
   const rows=mode==='f'
     ?favs.map(s=>all[s]).filter(Boolean).sort((a,b)=>b.priceChangePercent-a.priceChangePercent)
-    :Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0)
+    :Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&!stable(x)&&+x.quoteVolume>=min&&+x.lastPrice>0)
       .sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,25);
   $('list').innerHTML=rows.length?rows.map(r=>{const c=+r.priceChangePercent,s=String(r.symbol).replace(/[^A-Z0-9]/g,''),f=favs.includes(s);
     return `<tr class="r${s===sym?' sel':''}" data-s="${s}"><td><button class="star" aria-label="Favourite" style="background:none;border:0;padding:4px;min-height:0;font-size:18px;color:${f?'#f0b90b':'#8b949e'}">${f?'★':'☆'}</button></td><td><b>${s.replace(/USDT$/,'')}</b></td><td>${fmt(r.lastPrice)}</td><td class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(2)}%</td><td class="m">${vfmt(+r.quoteVolume)}</td></tr>`}).join('')
@@ -284,7 +285,7 @@ async function runBT(){
   const u=$('btu').value,min=+$('minv').value;let syms;
   if(u==='m')syms=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT'];
   else if(u==='f')syms=favs.slice();
-  else syms=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0)
+  else syms=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&!stable(x)&&+x.quoteVolume>=min&&+x.lastPrice>0)
     .sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,25).map(x=>x.symbol);
   if(!syms.length){$('btst').textContent=u==='f'?'Add some favourites first.':'Gainers list not loaded yet, try again in a few seconds.';return}
   $('btgo').disabled=true;const res={A:[],B:[],C:[]};let done=0,ok=0;
@@ -335,7 +336,7 @@ function scan1(c){
 }
 async function runScan(){
   const u=$('scu').value,min=+$('minv').value;FEE=+$('btf').value;
-  const base=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0);
+  const base=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&!stable(x)&&+x.quoteVolume>=min&&+x.lastPrice>0);
   const syms=u==='f'?favs.slice():u==='a'?base.map(x=>x.symbol)
     :base.sort((a,b)=>u==='l'?a.priceChangePercent-b.priceChangePercent:b.priceChangePercent-a.priceChangePercent).slice(0,25).map(x=>x.symbol);
   if(!syms.length){$('scst').textContent=u==='f'?'Add some favourites first.':'Gainers list not loaded yet, try again in a few seconds.';return}
