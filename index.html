@@ -77,9 +77,10 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 </style>
 <section id="scan">
   <h2>Scan for setups</h2>
-  <p class="m" style="margin:0">Checks each coin against your rules on the chart's current timeframe, using closed candles only. Levels are a starting point. Always check the chart before trading.</p>
+  <p class="m" style="margin:0">Checks each coin against your rules (long setups only, as Binance spot can't short) on the chart's current timeframe, using closed candles only. Levels are a starting point. Always check the chart before trading.</p>
   <div class="filters">Coins
-    <select id="scu"><option value="g">Current top gainers (25)</option><option value="f">My favourites</option></select>
+    <select id="scu"><option value="g">Current top gainers (25)</option><option value="l">Current top losers (25)</option><option value="a">All coins (USDT pairs above min volume)</option><option value="f">My favourites</option></select>
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="sconly" style="width:18px;height:18px"> Only show setups</label>
     <button id="scgo" class="on">Scan now</button><span id="scst" class="m"></span>
   </div>
   <table class="stack"><thead><tr><th>Coin</th><th>Status</th><th>Entry / trigger</th><th>Stop (risk)</th><th>Target 1.5R</th><th>Target 2R</th><th>Moves per candle</th><th>RSI · Vol</th></tr></thead>
@@ -334,26 +335,30 @@ function scan1(c){
 }
 async function runScan(){
   const u=$('scu').value,min=+$('minv').value;FEE=+$('btf').value;
-  const syms=u==='f'?favs.slice():Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0)
-    .sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,25).map(x=>x.symbol);
+  const base=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0);
+  const syms=u==='f'?favs.slice():u==='a'?base.map(x=>x.symbol)
+    :base.sort((a,b)=>u==='l'?a.priceChangePercent-b.priceChangePercent:b.priceChangePercent-a.priceChangePercent).slice(0,25).map(x=>x.symbol);
   if(!syms.length){$('scst').textContent=u==='f'?'Add some favourites first.':'Gainers list not loaded yet, try again in a few seconds.';return}
   $('scgo').disabled=true;const rows=[];let done=0;
-  await Promise.all([0,1,2,3].map(async w=>{for(let k=w;k<syms.length;k+=4){const s=syms[k];
+  await Promise.all([0,1,2,3,4,5].map(async w=>{for(let k=w;k<syms.length;k+=6){const s=syms[k];
     try{const kl=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`);const r=scan1(kl.map(toC).slice(0,-1));if(r)rows.push({s,...r,chg:tick[s]})}catch(e){}
     $('scst').textContent=`Scanning ${++done} of ${syms.length}…`}}));
   const ord={go:0,pb:1,w:2,x:3,n:4};rows.sort((a,b)=>ord[a.st]-ord[b.st]||(b.chg||0)-(a.chg||0));
   const cls={go:'t-go',pb:'t-pb',w:'t-w',x:'t-x',n:'t-n'};
-  $('scres').innerHTML=rows.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,''),c=r.chg||0;
+  const only=$('sconly').checked,shown=only?rows.filter(r=>r.st!=='n'&&r.note!=='Avoid'):rows;
+  $('scres').innerHTML=shown.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,''),c=r.chg||0;
     const ent=r.entry?(r.zone?`${fmt(r.zone[0])}–${fmt(r.zone[1])}`:(r.note==='Near breakout'?'close above ':'')+fmt(r.entry)):'–';
     return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small></td>
     <td><span class="tag ${cls[r.st]}">${r.note}</span></td><td>${ent}</td>
     <td>${r.stop?fmt(r.stop)+'<small>'+r.risk.toFixed(1)+'% · <span class="'+(r.fee>0.25?'dn':'')+'">fees '+r.fee.toFixed(2)+'R</span></small>':'–'}</td>
     <td>${r.t15?fmt(r.t15):'–'}</td><td>${r.t2?fmt(r.t2):'–'}</td>
-    <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||'<tr><td colspan="8" class="m">No data.</td></tr>';
-  $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}. Tap a coin to open its chart.`;
+    <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||`<tr><td colspan="8" class="m" style="text-align:left">${rows.length?'No setups right now.':'No data.'}</td></tr>`;
+  const cnt={};rows.forEach(r=>cnt[r.note]=(cnt[r.note]||0)+1);
+  $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}${only?`, showing ${shown.length}`:''}. `+['Breakout','Pullback','Near breakout','Pullback zone'].filter(k=>cnt[k]).map(k=>`${cnt[k]} ${k.toLowerCase()}`).join(', ')+'. Tap a coin to open its chart.';
   $('scgo').disabled=false;
 }
 $('scgo').addEventListener('click',runScan);
+$('scu').addEventListener('change',()=>{if($('scu').value==='a')$('sconly').checked=true});
 $('scres').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
 $('tosc').addEventListener('click',()=>$('scan').scrollIntoView({behavior:'smooth'}));
 $('btgo').addEventListener('click',()=>{FEE=+$('btf').value;runBT()});
