@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Binance top gainers</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--ink:#e6edf3;--mute:#8b949e;--up:#26a69a;--dn:#ef5350;--acc:#f0b90b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{margin:0;font-size:20px;color:var(--acc)}
+#upd{color:var(--mute);font-size:13px;margin-left:auto}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 50px)}
+#chartWrap{display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 12px;flex-wrap:wrap}
+#sym{font-size:18px}#chg{font-weight:600}
+#tfs{display:flex;gap:4px;margin-left:auto}
+button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:34px}
+button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:600}
+.legend{padding:0 12px 4px;font-size:12px;color:var(--mute)}
+.legend b{font-weight:600}
+#chart{flex:1;min-height:300px}
+#rsi{height:120px;border-top:1px solid var(--line)}
+aside{overflow:auto;background:var(--panel)}
+.filters{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:13px;color:var(--mute);position:sticky;top:0;background:var(--panel);border-bottom:1px solid var(--line)}
+select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px;font:inherit;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{color:var(--mute);font-weight:500;font-size:12px;text-align:right;padding:6px 10px}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+td{padding:8px 10px;text-align:right;border-top:1px solid #21262d;font-variant-numeric:tabular-nums}
+tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
+.up{color:var(--up)}.dn{color:var(--dn)}.m{color:var(--mute)}
+#err{display:none;margin:10px;padding:10px;border:1px solid var(--dn);border-radius:6px;color:var(--dn);font-size:13px}
+@media(max-width:800px){main{grid-template-columns:1fr;height:auto}#chartWrap{border-right:0}#chart{height:55vh;flex:none}aside{overflow:visible}}
+</style>
+</head>
+<body>
+<header><h1>Binance top gainers</h1><span id="upd">Loading…</span></header>
+<main>
+<section id="chartWrap">
+  <div class="bar"><strong id="sym">—</strong><span id="px"></span><span id="chg"></span><div id="tfs"></div></div>
+  <div class="legend"><b style="color:#f0b90b">EMA 9</b> · <b style="color:#58a6ff">EMA 21</b> · <b style="color:#d2a8ff">VWAP (resets 00:00 UTC)</b> · RSI 14 below</div>
+  <div id="chart"></div>
+  <div id="rsi"></div>
+</section>
+<aside>
+  <div class="filters" style="flex-wrap:wrap">
+    <div id="tabs" style="display:flex;gap:4px"><button data-m="g" class="on">Top gainers</button><button data-m="f">★ Favourites</button></div>
+    <span id="gopt">Min vol <select id="minv"><option value="1000000">$1M</option><option value="5000000" selected>$5M</option><option value="20000000">$20M</option><option value="50000000">$50M</option></select></span>
+    <form id="addf" style="display:none;gap:4px;width:100%"><input id="addc" placeholder="Add coin, e.g. SOL" autocapitalize="characters" autocomplete="off" style="flex:1;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:inherit;font-size:16px"><button>Add</button></form>
+  </div>
+  <div id="err"></div>
+  <table><thead><tr><th></th><th>Coin</th><th>Price</th><th>24h</th><th>Vol</th></tr></thead><tbody id="list"></tbody></table>
+  <p class="m" style="padding:0 12px;font-size:12px">Tap ☆ to add a coin to Favourites. Favourites are saved in this browser. Prices refresh every 30s.</p>
+</aside>
+</main>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+{
+const API=['https://data-api.binance.vision','https://api.binance.com'];
+const $=id=>document.getElementById(id);
+const OFF=new Date().getTimezoneOffset()*60; // shift chart to local time
+const TFS=['1m','3m','5m','15m','1h','4h'];
+let sym=null,tf='5m',ws=null,candles=[],req=0,tick={};
+
+async function get(path){let e;for(const b of API){try{const r=await fetch(b+path);if(r.ok)return r.json();e=new Error('HTTP '+r.status)}catch(x){e=x}}throw e}
+function showErr(m){const el=$('err');el.textContent=m;el.style.display=m?'block':'none'}
+const dp=p=>p>=1000?2:p>=10?3:p>=1?4:p>=0.01?6:8;
+const fmt=p=>(+p).toFixed(dp(+p));
+const vfmt=v=>v>=1e9?(v/1e9).toFixed(2)+'B':(v/1e6).toFixed(1)+'M';
+
+const base={layout:{background:{color:'#0d1117'},textColor:'#c9d1d9',attributionLogo:true},
+  grid:{vertLines:{color:'#1c2430'},horzLines:{color:'#1c2430'}},
+  timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#30363d'},
+  rightPriceScale:{borderColor:'#30363d',minimumWidth:80},crosshair:{mode:0},autoSize:true};
+const chart=LightweightCharts.createChart($('chart'),base);
+const cs=chart.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
+const vol=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'v',lastValueVisible:false,priceLineVisible:false});
+chart.priceScale('v').applyOptions({scaleMargins:{top:0.8,bottom:0}});
+const lo={lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false};
+const e9=chart.addLineSeries({...lo,color:'#f0b90b'});
+const e21=chart.addLineSeries({...lo,color:'#58a6ff'});
+const vw=chart.addLineSeries({...lo,color:'#d2a8ff',lineWidth:2,lineStyle:2});
+const rc=LightweightCharts.createChart($('rsi'),{...base,timeScale:{...base.timeScale,visible:false},layout:{...base.layout,attributionLogo:false}});
+const rs=rc.addLineSeries({color:'#d2a8ff',lineWidth:1,priceLineVisible:false});
+rs.createPriceLine({price:70,color:'#ef5350',lineStyle:2,lineWidth:1,axisLabelVisible:false});
+rs.createPriceLine({price:30,color:'#26a69a',lineStyle:2,lineWidth:1,axisLabelVisible:false});
+let syncing=false;
+const sync=(a,b)=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(syncing||!r)return;syncing=true;b.timeScale().setVisibleLogicalRange(r);syncing=false});
+sync(chart,rc);sync(rc,chart);
+
+function ema(c,n){const k=2/(n+1);let e;return c.map((d,i)=>{e=i?d.close*k+e*(1-k):d.close;return i>=n-1?{time:d.time,value:e}:{time:d.time}})}
+function vwap(c){let day,pv=0,v=0;return c.map(d=>{const dd=Math.floor(d.t/86400);if(dd!==day){day=dd;pv=0;v=0}pv+=(d.high+d.low+d.close)/3*d.volume;v+=d.volume;return v?{time:d.time,value:pv/v}:{time:d.time}})}
+function rsi(c,n=14){let g=0,l=0;const val=()=>l?100-100/(1+g/l):100;return c.map((d,i)=>{if(!i)return{time:d.time};const ch=d.close-c[i-1].close,u=Math.max(ch,0),w=Math.max(-ch,0);if(i<n){g+=u;l+=w;return{time:d.time}}if(i===n){g=(g+u)/n;l=(l+w)/n}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}return{time:d.time,value:val()}})}
+const toC=a=>({t:a[0]/1000,time:a[0]/1000-OFF,open:+a[1],high:+a[2],low:+a[3],close:+a[4],volume:+a[5]});
+
+function draw(full){
+  const v=candles.map(d=>({time:d.time,value:d.volume,color:d.close>=d.open?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'}));
+  const s=[[cs,candles],[vol,v],[e9,ema(candles,9)],[e21,ema(candles,21)],[vw,vwap(candles)],[rs,rsi(candles)]];
+  for(const[se,d]of s){if(full)se.setData(d);else if(d.length)se.update(d[d.length-1])}
+}
+function setPrice(p,chg){$('px').textContent=fmt(p);if(chg!=null){$('chg').textContent=(chg>=0?'+':'')+(+chg).toFixed(2)+'%';$('chg').className=chg>=0?'up':'dn'}}
+
+async function load(s){
+  const id=++req;sym=s;
+  $('sym').textContent=s.replace(/USDT$/,'/USDT');
+  document.querySelectorAll('#list tr').forEach(r=>r.classList.toggle('sel',r.dataset.s===s));
+  if(ws){ws.onclose=null;ws.close();ws=null}
+  try{
+    const k=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=500`);
+    if(id!==req)return;
+    candles=k.map(toC);
+    const p=candles.length?candles[candles.length-1].close:1,pr=dp(p);
+    const pf={priceFormat:{type:'price',precision:pr,minMove:10**-pr}};
+    [cs,e9,e21,vw].forEach(x=>x.applyOptions(pf));
+    draw(true);chart.timeScale().scrollToRealTime();
+    setPrice(p,tick[s]);showErr('');
+  }catch(e){showErr('Could not load chart data from Binance ('+e.message+').');return}
+  const sock=new WebSocket(`wss://stream.binance.com:9443/ws/${s.toLowerCase()}@kline_${tf}`);ws=sock;
+  sock.onmessage=e=>{const x=JSON.parse(e.data).k;if(!x)return;const c=toC([x.t,x.o,x.h,x.l,x.c,x.v]);const L=candles[candles.length-1];
+    if(L&&L.t===c.t)candles[candles.length-1]=c;else if(!L||c.t>L.t)candles.push(c);else return;
+    draw(false);setPrice(c.close,null)};
+  sock.onclose=()=>{if(ws===sock)setTimeout(()=>{if(ws===sock)load(sym)},3000)};
+}
+
+$('tfs').innerHTML=TFS.map(t=>`<button data-tf="${t}" class="${t===tf?'on':''}">${t}</button>`).join('');
+$('tfs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;
+  document.querySelectorAll('#tfs button').forEach(x=>x.classList.toggle('on',x===b));if(sym)load(sym)});
+
+let all={},mode='g',favs=[];
+try{favs=JSON.parse(localStorage.getItem('favs')||'[]')}catch(e){}
+try{if(localStorage.getItem('mode')==='f')mode='f'}catch(e){}
+const saveFavs=()=>{try{localStorage.setItem('favs',JSON.stringify(favs))}catch(e){}};
+function render(){
+  const min=+$('minv').value;
+  const rows=mode==='f'
+    ?favs.map(s=>all[s]).filter(Boolean).sort((a,b)=>b.priceChangePercent-a.priceChangePercent)
+    :Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0)
+      .sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,25);
+  $('list').innerHTML=rows.length?rows.map(r=>{const c=+r.priceChangePercent,s=String(r.symbol).replace(/[^A-Z0-9]/g,''),f=favs.includes(s);
+    return `<tr class="r${s===sym?' sel':''}" data-s="${s}"><td><button class="star" aria-label="Favourite" style="background:none;border:0;padding:4px;min-height:0;font-size:18px;color:${f?'#f0b90b':'#8b949e'}">${f?'★':'☆'}</button></td><td><b>${s.replace(/USDT$/,'')}</b></td><td>${fmt(r.lastPrice)}</td><td class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(2)}%</td><td class="m">${vfmt(+r.quoteVolume)}</td></tr>`}).join('')
+    :`<tr><td colspan="5" class="m" style="text-align:left;padding:14px 12px">${mode==='f'?'No favourites yet. Add a coin above, or tap ☆ on the Top gainers tab.':'Loading…'}</td></tr>`;
+  return rows;
+}
+function setMode(m){mode=m;try{localStorage.setItem('mode',m)}catch(e){}
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('gopt').style.display=m==='g'?'':'none';$('addf').style.display=m==='f'?'flex':'none';render()}
+async function gainers(){
+  try{
+    const t=await get('/api/v3/ticker/24hr');all={};
+    t.forEach(x=>{if(x.symbol.endsWith('USDT')){all[x.symbol]=x;tick[x.symbol]=+x.priceChangePercent}});
+    const rows=render();
+    $('upd').textContent='Updated '+new Date().toLocaleTimeString();showErr('');
+    if(!sym&&rows.length)load(String(rows[0].symbol).replace(/[^A-Z0-9]/g,''));
+    else if(sym&&tick[sym]!=null){$('chg').textContent=(tick[sym]>=0?'+':'')+tick[sym].toFixed(2)+'%';$('chg').className=tick[sym]>=0?'up':'dn'}
+  }catch(e){showErr("Can't reach Binance ("+e.message+"). Check your connection, or whether Binance is blocked on this network.")}
+}
+$('list').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;const s=r.dataset.s;
+  if(e.target.closest('.star')){favs=favs.includes(s)?favs.filter(x=>x!==s):[...favs,s];saveFavs();render();return}
+  load(s);if(innerWidth<=800)scrollTo({top:0,behavior:'smooth'})});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
+$('addf').addEventListener('submit',e=>{e.preventDefault();let s=$('addc').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s)return;
+  if(!s.endsWith('USDT'))s+='USDT';
+  if(Object.keys(all).length&&!all[s]){showErr(s.replace(/USDT$/,'')+' has no USDT pair on Binance.');return}
+  if(!favs.includes(s)){favs.push(s);saveFavs()}$('addc').value='';showErr('');render();load(s)});
+$('minv').addEventListener('change',render);
+setMode(mode);
+gainers();setInterval(gainers,30000);
+}
+</script>
+</body>
+</html>
