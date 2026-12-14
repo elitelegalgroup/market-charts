@@ -111,16 +111,23 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
     Fee per side <select id="btf"><option value="0.001">0.1% (standard)</option><option value="0.00075">0.075% (paying in BNB)</option><option value="0">0% (raw edge, no fees)</option></select>
   </div>
   <div class="filters" style="padding-top:0">Exit
-    <select id="btt"><option value="1.5">Target 1.5R</option><option value="2">Target 2R</option><option value="3">Target 3R</option><option value="trail">Trailing stop (1.5 × ATR)</option></select>
+    <select id="btt"><option value="1.5">Target 1.5R</option><option value="2">Target 2R</option><option value="3">Target 3R</option><option value="trail">Trailing stop (1.5 × ATR)</option><option value="part">Half at 1R, then trail the rest</option></select>
     Min stop distance <select id="btr"><option value="0.001">0.1%</option><option value="0.005">0.5%</option><option value="0.01">1%</option></select>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bt1h" style="width:18px;height:18px"> 1h trend filter</label>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="btbtc" style="width:18px;height:18px"> BTC filter</label>
   </div>
+  <div class="filters" style="padding-top:0">Extra entry rules
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxv" style="width:18px;height:18px"> Volume 3×+</label>
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxh" style="width:18px;height:18px"> New 24h high</label>
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxf" style="width:18px;height:18px"> First signal of the day</label>
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxs" style="width:18px;height:18px"> Skip if up 30%+ in 24h</label>
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxa" style="width:18px;height:18px"> Active hours only</label>
+  </div>
   <div class="filters" style="padding-top:0"><button id="btgo" class="on">Run backtest</button><button id="btcmpgo">Compare all settings</button><span id="btst" class="m"></span></div>
   <table class="stack"><thead><tr><th>Strategy</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th>Total R</th><th>Worst drawdown</th></tr></thead><tbody id="btres"><tr><td colspan="6" class="m" style="text-align:left">Press Run backtest, or Compare all settings to find the best combination.</td></tr></tbody></table>
   <div id="btcmpw" style="display:none;margin-top:16px">
-    <h3 style="margin:0 0 4px;font-size:17px">Best settings, ranked by average R after fees</h3>
-    <table class="stack"><thead><tr><th>#</th><th>Strategy</th><th>Exit</th><th>Filters</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th>Total R</th><th>Worst drawdown</th></tr></thead><tbody id="btcmp"></tbody></table>
+    <h3 style="margin:0 0 4px;font-size:17px">Best settings: ranked on older data, checked on the newest third</h3>
+    <table class="stack"><thead><tr><th>#</th><th>Strategy</th><th>Exit</th><th>Filters</th><th>Trades</th><th>Win rate</th><th>Avg R, older 2/3</th><th>Avg R, newest 1/3</th><th>Avg R, all</th><th>Worst drawdown</th></tr></thead><tbody id="btcmp"></tbody></table>
     <p class="m" id="btcmpn" style="font-size:13px"></p>
   </div>
   <div class="filters">Show trades on chart
@@ -133,8 +140,11 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
     <li><b>C · Pullback:</b> uptrend (above EMA 50 and VWAP, EMA 9 above EMA 21); price dips to EMA 21 or VWAP, then a green candle closes back above EMA 9 on above-average volume. Stop under the last 3 candles' low.</li>
     <li><b>Exits:</b> enter at the next candle's open. Fixed targets exit at 1.5R, 2R or 3R, or after 24 candles (48 for 3R). The trailing stop has no target: the stop follows the highest price minus 1.5× ATR, with a 72-candle limit. A candle that hits both stop and target counts as a loss; a gap below the stop exits at the open.</li>
     <li><b>1h trend filter:</b> only trades when the last closed 1-hour candle is above the 1h EMA 50 and the 1h EMA 21 is above the EMA 50. <b>BTC filter:</b> only trades when BTC's last closed 1-hour candle is above its 1h EMA 21.</li>
+    <li><b>Half at 1R, then trail:</b> sells half at +1R, moves the stop to break-even, and trails the rest 1.5× ATR below the highest price (72-candle limit).</li>
+    <li><b>Extra entry rules:</b> <i>Volume 3×+</i> needs the signal candle's volume at least 3× its 20-bar average. <i>New 24h high</i> (breakouts A and B only) needs the close above the highest price of the previous 24 hours. <i>First signal of the day</i> takes only the first trade per coin per day (UTC). <i>Skip if up 30%+</i> ignores coins already up more than 30% in 24 hours. <i>Active hours</i> trades only 11am–3pm and midnight–4am Sydney time (summer), when the Asian and US sessions open.</li>
+    <li><b>Older vs newest data:</b> Compare all settings ranks combinations on the older two-thirds of the history, then shows how each did on the newest third, which it wasn't ranked on. A rule that only works on the older part is probably luck.</li>
     <li><b>Min stop distance:</b> skips trades whose stop is closer than this, because fees eat most of the profit on very tight stops.</li>
-    <li><b>Compare all settings</b> tests every combination: 3 strategies × 4 exits × 4 filter choices = 48, using the coins, history, fee and minimum stop you selected. Combinations with fewer than 20 trades are left out.</li>
+    <li><b>Compare all settings</b> tests every combination: 3 strategies × 5 exits × 4 filter choices = 60, using the coins, history, fee and minimum stop you selected. Combinations with fewer than 20 trades are left out.</li>
     <li><b>R</b> = profit or loss measured in units of what you risked. −1R is a full loss. Avg R above 0 means the strategy made money after fees.</li>
     <li><b>Top gainers caution:</b> those coins are chosen because they already went up, which flatters long strategies. "Top 30 by volume" is a fairer test.</li>
   </ul>
@@ -274,7 +284,7 @@ $('srch').addEventListener('submit',e=>{e.preventDefault();let s=$('sq').value.t
   $('sq').value='';$('sq').blur();showErr('');load(s);if(innerWidth<=800)scrollTo({top:0,behavior:'smooth'})});
 $('minv').addEventListener('change',render);
 let FEE=0.001;const NAMES={A:'A · Your setup (BB + EMA 50 + volume)',B:'B · Your setup + VWAP & EMA 9/21',C:'C · Pullback to EMA 21 / VWAP'};
-const TGT={'1.5':'Target 1.5R','2':'Target 2R','3':'Target 3R',trail:'Trailing stop'},FLT={none:'None','1h':'1h trend',btc:'BTC','1h+btc':'1h trend + BTC'};
+const TGT={'1.5':'Target 1.5R','2':'Target 2R','3':'Target 3R',trail:'Trailing stop',part:'Half at 1R + trail'},FLT={none:'None','1h':'1h trend',btc:'BTC','1h+btc':'1h trend + BTC'};
 const emaA=(a,n)=>{const k=2/(n+1);let e;return a.map((v,i)=>e=i?v*k+e*(1-k):v)};
 const tfMin=()=>({'1m':1,'3m':3,'5m':5,'15m':15,'1h':60,'4h':240}[tf]);
 function prep(c){
@@ -293,11 +303,14 @@ function hFlags(c,h,mode){
 }
 function bt(c,st,o={}){
   const n=c.length,tr=[];if(n<60)return tr;
-  const tg=o.tgt||'1.5',minR=o.minRisk??0.001,P=o.P||prep(c),f1=o.f1h,fb=o.fbtc,{E9,E21,E50,VW,BU,BM,VM,ATR}=P;
-  const hold=tg==='trail'?72:+tg>=3?48:24;
-  let i=50;
+  const tg=o.tgt||'1.5',minR=o.minRisk??0.001,P=o.P||prep(c),f1=o.f1h,fb=o.fbtc,x=o.x||{},{E9,E21,E50,VW,BU,BM,VM,ATR}=P;
+  const hold=tg==='trail'||tg==='part'?72:+tg>=3?48:24,L=Math.max(2,Math.round(1440/tfMin())),cut=c[Math.floor(n*2/3)].t;
+  let HH=null;if(x.hi24){HH=new Array(n);const dq=[];for(let i=0;i<n;i++){while(dq.length&&dq[0]<i-L)dq.shift();HH[i]=dq.length?c[dq[0]].high:Infinity;while(dq.length&&c[dq[dq.length-1]].high<=c[i].high)dq.pop();dq.push(i)}}
+  let lastDay=-1,i=Math.max(50,x.skip30?L:0);
   while(i<n-2){
     if((f1&&!f1[i])||(fb&&!fb[i])){i++;continue}
+    if(x.hours){const hr=new Date((c[i].t+tfMin()*60)*1000).getUTCHours();if(!((hr>=0&&hr<4)||(hr>=13&&hr<17))){i++;continue}}
+    if(x.skip30&&c[i].close/c[i-L].close>1.3){i++;continue}
     const d=c[i],e50=E50[i],bu=BU[i],bm=BM[i],vm=VM[i],vw=VW[i],e9=E9[i],e21=E21[i];
     if([e50,bu,bm,vm,e9,e21].some(x=>x===undefined)){i++;continue}
     let stop;
@@ -308,15 +321,25 @@ function bt(c,st,o={}){
       const lvl=Math.max(E21[i-1]||0,VW[i-1]||0);
       if(c[i-1].low<=lvl*1.001&&d.close>d.open&&d.close>e9&&d.volume>vm)stop=Math.min(c[i].low,c[i-1].low,c[i-2].low)}
     if(stop===undefined){i++;continue}
+    if(x.vol3&&!(d.volume>=3*vm)){i++;continue}
+    if(x.hi24&&st!=='C'&&!(d.close>HH[i])){i++;continue}
+    const day=Math.floor(c[i].t/86400);
+    if(x.first&&day===lastDay){i++;continue}
     const en=c[i+1].open,risk=en-stop;
     if(!(risk>0)||risk/en<minR){i++;continue}
-    let j=i+1,ex,why;
-    if(tg==='trail'){let s=stop,hh=en;
+    lastDay=day;
+    let j=i+1,ex,why,half=false;const t1=en+risk;
+    if(tg==='part'){let s=stop,hh=en;
+      for(;j<n&&j<=i+hold;j++){const k=c[j];if(k.low<=s){ex=Math.min(s,k.open);why=half?'trail':'stop';break}
+        if(!half&&k.high>=t1){half=true;s=Math.max(s,en)}
+        if(half){hh=Math.max(hh,k.high);s=Math.max(s,hh-1.5*ATR[j])}}}
+    else if(tg==='trail'){let s=stop,hh=en;
       for(;j<n&&j<=i+hold;j++){const k=c[j];if(k.low<=s){ex=Math.min(s,k.open);why='stop';break}hh=Math.max(hh,k.high);s=Math.max(s,hh-1.5*ATR[j])}}
     else{const tp=en+(+tg)*risk;
       for(;j<n&&j<=i+hold;j++){const k=c[j];if(k.low<=stop){ex=Math.min(stop,k.open);why='stop';break}if(k.high>=tp){ex=Math.max(tp,k.open);why='target';break}}}
     if(ex===undefined){if(i+hold>=n)break;j=i+hold;ex=c[j].close;why='time'}
-    tr.push({t0:c[i+1].time,t1:c[j].time,ts:c[i+1].t,r:(ex-en)/risk-(en+ex)*FEE/risk,why});
+    const r=half?0.5+0.5*(ex-en)/risk-(en+0.5*t1+0.5*ex)*FEE/risk:(ex-en)/risk-(en+ex)*FEE/risk;
+    tr.push({t0:c[i+1].time,t1:c[j].time,ts:c[i+1].t,r,why,oos:c[i+1].t>=cut});
     i=j+1;
   }
   return tr;
@@ -356,12 +379,14 @@ async function loadSet(){
   const P=set.map(x=>({c:x.c,P:prep(x.c),f1:hFlags(x.c,x.h,'trend'),fb:hFlags(x.c,btc,'btc')}));
   return{P,n:set.length,N};
 }
+function xr(){return{vol3:$('bxv').checked,hi24:$('bxh').checked,first:$('bxf').checked,skip30:$('bxs').checked,hours:$('bxa').checked}}
+function xrDesc(){const x=xr(),a=[];if(x.vol3)a.push('3× volume');if(x.hi24)a.push('new 24h high');if(x.first)a.push('first of day');if(x.skip30)a.push('skip if up 30%+');if(x.hours)a.push('active hours');return a.length?a.join(', '):'none'}
 function btDesc(D){return `${D.n} coins on ${tf} candles, up to ${D.N.toLocaleString()} each (about ${(D.N*tfMin()/1440).toFixed(1)} days)`}
 function busy(b){$('btgo').disabled=b;$('btcmpgo').disabled=b}
 async function runBT(){
   FEE=+$('btf').value;busy(true);
   try{const D=await loadSet();if(!D)return;
-    const o={tgt:$('btt').value,minRisk:+$('btr').value},u1=$('bt1h').checked,ub=$('btbtc').checked;
+    const o={tgt:$('btt').value,minRisk:+$('btr').value,x:xr()},u1=$('bt1h').checked,ub=$('btbtc').checked;
     const res={A:[],B:[],C:[]};
     for(const st of 'ABC'){for(const x of D.P)res[st].push(...bt(x.c,st,{...o,P:x.P,f1h:u1?x.f1:null,fbtc:ub?x.fb:null}));await tick0()}
     const S={};for(const st of 'ABC')S[st]=stats(res[st]);
@@ -369,23 +394,25 @@ async function runBT(){
     $('btres').innerHTML=Object.keys(S).map(k=>{const x=S[k];
       if(!x)return `<tr><td>${NAMES[k]}</td><td>0</td><td colspan="4" class="m">No trades triggered</td></tr>`;
       return `<tr class="${k===best&&x.avg>0?'best':''}"><td>${NAMES[k]}</td><td>${x.n}</td><td>${x.win.toFixed(0)}%</td><td class="${x.avg>=0?'up':'dn'}">${sg(x.avg)}R</td><td class="${x.tot>=0?'up':'dn'}">${sg(x.tot)}R</td><td class="dn">${x.dd.toFixed(1)}R</td></tr>`}).join('');
-    $('btst').textContent=`Tested ${btDesc(D)}. ${TGT[o.tgt]}, filters: ${u1&&ub?FLT['1h+btc']:u1?FLT['1h']:ub?FLT.btc:FLT.none}.`;
+    $('btst').textContent=`Tested ${btDesc(D)}. ${TGT[o.tgt]}, filters: ${u1&&ub?FLT['1h+btc']:u1?FLT['1h']:ub?FLT.btc:FLT.none}. Extra entry rules: ${xrDesc()}.`;
   }finally{busy(false)}
 }
 async function runCmp(){
   FEE=+$('btf').value;busy(true);
   try{const D=await loadSet();if(!D)return;
-    const rows=[],minR=+$('btr').value;let k=0;
-    for(const st of 'ABC')for(const tg of ['1.5','2','3','trail'])for(const fl of ['none','1h','btc','1h+btc']){
-      const tr=[];for(const x of D.P)tr.push(...bt(x.c,st,{tgt:tg,minRisk:minR,P:x.P,f1h:fl.includes('1h')?x.f1:null,fbtc:fl.includes('btc')?x.fb:null}));
-      const s=stats(tr);if(s&&s.n>=20)rows.push({st,tg,fl,...s});
-      $('btst').textContent=`Comparing settings ${++k} of 48…`;await tick0()}
-    rows.sort((a,b)=>b.avg-a.avg);
+    const rows=[],minR=+$('btr').value,X=xr(),TG=['1.5','2','3','trail','part'],tot=3*TG.length*4;let k=0;
+    for(const st of 'ABC')for(const tg of TG)for(const fl of ['none','1h','btc','1h+btc']){
+      const tr=[];for(const x of D.P)tr.push(...bt(x.c,st,{tgt:tg,minRisk:minR,x:X,P:x.P,f1h:fl.includes('1h')?x.f1:null,fbtc:fl.includes('btc')?x.fb:null}));
+      const s=stats(tr),si=stats(tr.filter(t=>!t.oos)),so=stats(tr.filter(t=>t.oos));
+      if(s&&s.n>=20&&si)rows.push({st,tg,fl,...s,ia:si.avg,in:si.n,oa:so?so.avg:null,on:so?so.n:0});
+      $('btst').textContent=`Comparing settings ${++k} of ${tot}…`;await tick0()}
+    rows.sort((a,b)=>b.ia-a.ia);
     $('btcmpw').style.display='block';
-    $('btcmp').innerHTML=rows.slice(0,15).map((r,i)=>`<tr class="${r.avg>0?'best':''}"><td>${i+1}</td><td>${NAMES[r.st]}</td><td>${TGT[r.tg]}</td><td>${FLT[r.fl]}</td><td>${r.n}</td><td>${r.win.toFixed(0)}%</td><td class="${r.avg>=0?'up':'dn'}">${sg(r.avg)}R</td><td class="${r.tot>=0?'up':'dn'}">${sg(r.tot)}R</td><td class="dn">${r.dd.toFixed(1)}R</td></tr>`).join('')
-      ||'<tr><td colspan="9" class="m" style="text-align:left">Not enough trades to compare.</td></tr>';
-    const pos=rows.filter(r=>r.avg>0).length;
-    $('btcmpn').textContent=`${rows.length} combinations had at least 20 trades; ${pos} made money after fees. Showing the best 15. Minimum stop distance ${(minR*100).toFixed(1)}%.`;
+    const cR=v=>v==null?'<span class="m">–</span>':`<span class="${v>=0?'up':'dn'}">${sg(v)}R</span>`;
+    $('btcmp').innerHTML=rows.slice(0,15).map((r,i)=>`<tr class="${r.ia>0&&r.oa>0?'best':''}"><td>${i+1}</td><td>${NAMES[r.st]}</td><td>${TGT[r.tg]}</td><td>${FLT[r.fl]}</td><td>${r.n}</td><td>${r.win.toFixed(0)}%</td><td>${cR(r.ia)}<small>${r.in} trades</small></td><td>${cR(r.oa)}<small>${r.on} trades</small></td><td>${cR(r.avg)}</td><td class="dn">${r.dd.toFixed(1)}R</td></tr>`).join('')
+      ||'<tr><td colspan="10" class="m" style="text-align:left">Not enough trades to compare.</td></tr>';
+    const pos=rows.filter(r=>r.avg>0).length,both=rows.filter(r=>r.ia>0&&r.oa>0).length;
+    $('btcmpn').textContent=`${rows.length} combinations had at least 20 trades; ${pos} made money overall after fees, and ${both} made money in both the older and the newest period (highlighted). Ranked by the older period only, so the newest period is a fair check. Extra entry rules: ${xrDesc()}. Minimum stop distance ${(minR*100).toFixed(1)}%.`;
     $('btst').textContent=`Compared all settings on ${btDesc(D)}.`;
   }finally{busy(false)}
 }
@@ -397,7 +424,7 @@ async function marks(){
       if($('btbtc').checked)fbtc=hFlags(c,(await get(`/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000`)).map(toC).slice(0,-1),'btc')}catch(e){}
   if(s0!==sym)return;
   FEE=+$('btf').value;
-  const m=[];for(const t of bt(c,st,{tgt:$('btt').value,minRisk:+$('btr').value,f1h,fbtc})){
+  const m=[];for(const t of bt(c,st,{tgt:$('btt').value,minRisk:+$('btr').value,x:xr(),f1h,fbtc})){
     m.push({time:t.t0,position:'belowBar',color:'#f0b90b',shape:'arrowUp',text:st});
     m.push({time:t.t1,position:'aboveBar',color:t.r>0?'#26a69a':'#ef5350',shape:'circle',text:sg(t.r)+'R'})}
   m.sort((a,b)=>a.time-b.time);cs.setMarkers(m);
@@ -490,7 +517,7 @@ $('btgo').addEventListener('click',runBT);
 $('btcmpgo').addEventListener('click',runCmp);
 function bthd(){$('bthd').textContent=`about ${(+$('bth').value*tfMin()/1440).toFixed(1)} days on ${tf}`}
 $('bth').addEventListener('change',bthd);bthd();
-['btt','btr','bt1h','btbtc','btf'].forEach(id=>$(id).addEventListener('change',()=>{if($('btm').value)marks()}));
+['btt','btr','bt1h','btbtc','btf','bxv','bxh','bxf','bxs','bxa'].forEach(id=>$(id).addEventListener('change',()=>{if($('btm').value)marks()}));
 $('btm').addEventListener('change',marks);
 $('tobt').addEventListener('click',()=>$('backtest').scrollIntoView({behavior:'smooth'}));
 setMode(mode);
