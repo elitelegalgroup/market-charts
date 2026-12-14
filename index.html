@@ -83,6 +83,15 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="sconly" style="width:18px;height:18px"> Only show setups</label>
     <button id="scgo" class="on">Scan now</button><span id="scst" class="m"></span>
   </div>
+  <div class="filters" style="padding-top:0">
+    <label style="display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:600"><input type="checkbox" id="scauto" style="width:18px;height:18px"> Auto-scan and alert me</label>
+    <select id="scal"><option value="gp">on Breakout and Pullback</option><option value="g">on Breakout only</option><option value="gpw">on Breakout, Pullback and Near breakout</option></select>
+    <span id="scnext" class="m"></span>
+  </div>
+  <div id="alerts" style="display:none;margin:4px 0 12px;border:1px solid var(--acc);border-radius:8px;padding:8px 12px">
+    <div style="display:flex;align-items:center;gap:8px"><b style="color:var(--acc)">Alerts</b><span class="m" style="font-size:12px">Tap one to open its chart</span><button id="alclr" style="margin-left:auto;min-height:28px;padding:2px 8px">Clear</button></div>
+    <div id="allist"></div>
+  </div>
   <table class="stack"><thead><tr><th>Coin</th><th>Status</th><th>Entry / trigger</th><th>Stop (risk)</th><th>Target 1.5R</th><th>Target 2R</th><th>Moves per candle</th><th>RSI · Vol</th></tr></thead>
   <tbody id="scres"><tr><td colspan="8" class="m" style="text-align:left">Press Scan now.</td></tr></tbody></table>
   <ul style="margin:8px 0;padding-left:20px;color:var(--mute);font-size:14px">
@@ -204,7 +213,7 @@ async function load(s){
 
 $('tfs').innerHTML=TFS.map(t=>`<button data-tf="${t}" class="${t===tf?'on':''}">${t}</button>`).join('');
 $('tfs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.tf;
-  document.querySelectorAll('#tfs button').forEach(x=>x.classList.toggle('on',x===b));if(sym)load(sym)});
+  document.querySelectorAll('#tfs button').forEach(x=>x.classList.toggle('on',x===b));if(sym)load(sym);if($('scauto').checked){seen.clear();seeded=false;schedule()}});
 
 const stable=x=>/^(USDC|FDUSD|TUSD|USDP|DAI|BUSD|USD1|RWUSD|USDE|PYUSD|EUR|AEUR|EURI|BFUSD|XUSD|USDS|USTC|PAXG|XAUT)USDT$/.test(x.symbol)||(Math.abs(+x.lastPrice-1)<0.03&&+x.highPrice/+x.lowPrice<1.01);
 let all={},mode='g',favs=[];
@@ -316,10 +325,10 @@ function scan1(c){
   const i=n-1,p=c[i].close,e9=v(E9,i),e21=v(E21,i),e50=v(E50,i),vw=v(VW,i)??v(VW,i-1)??e21,bu=v(BU,i),vm=v(VM,i),rs=v(R,i);
   let atr=0;for(let j=n-14;j<n;j++)atr+=Math.max(c[j].high-c[j].low,Math.abs(c[j].high-c[j-1].close),Math.abs(c[j].low-c[j-1].close));atr/=14;
   const up=p>e50&&p>vw&&e9>e21,lowN=k=>Math.min(...c.slice(n-k).map(d=>d.low)),highN=k=>Math.max(...c.slice(n-k).map(d=>d.high));
-  let sig='';for(let j=n-2;j<n;j++){const bj=v(BU,j),mj=v(VM,j),wj=v(VW,j);
-    if(c[j].close>bj&&c[j].close>v(E50,j)&&c[j].volume>1.5*mj)sig='go';
+  let sig='',sigT=0;for(let j=n-2;j<n;j++){const bj=v(BU,j),mj=v(VM,j),wj=v(VW,j);
+    if(c[j].close>bj&&c[j].close>v(E50,j)&&c[j].volume>1.5*mj){sig='go';sigT=c[j].t}
     else if(!sig&&wj!==undefined&&c[j].close>v(E50,j)&&c[j].close>wj&&v(E9,j)>v(E21,j)){const lvl=Math.max(v(E21,j-1)||0,v(VW,j-1)||0);
-      if(c[j-1].low<=lvl*1.001&&c[j].close>c[j].open&&c[j].close>v(E9,j)&&c[j].volume>mj)sig='pb'}}
+      if(c[j-1].low<=lvl*1.001&&c[j].close>c[j].open&&c[j].close>v(E9,j)&&c[j].volume>mj){sig='pb';sigT=c[j].t}}}
   const bStop=Math.min(vw,e50)-0.1*atr;
   let st,entry,stop,note='';
   if(p<vw&&p<e50){st='x';note='Avoid'}
@@ -331,10 +340,11 @@ function scan1(c){
   else if(up&&p-Math.max(e21,vw)<=0.6*atr){st='w';note='Pullback zone';entry=Math.max(e21,vw);stop=Math.min(lowN(6),Math.min(e21,vw)-atr)-0.1*atr}
   else{st='n';note=up?'Uptrend, no setup':'No clear trend'}
   const r=entry&&stop<entry?entry-stop:null;
-  return{st,note,p,entry,stop:r?stop:null,risk:r?r/entry*100:null,t15:r?entry+1.5*r:null,t2:r?entry+2*r:null,fee:r?2*FEE*entry/r:null,
+  return{st,note,sigT,p,entry,stop:r?stop:null,risk:r?r/entry*100:null,t15:r?entry+1.5*r:null,t2:r?entry+2*r:null,fee:r?2*FEE*entry/r:null,
     atr:atr/p*100,rsi:rs,volx:vm?c[i].volume/vm:0,zone:note==='Pullback zone'?[Math.min(e21,vw),Math.max(e21,vw)]:null}
 }
-async function runScan(){
+async function runScan(auto){
+  if($('scgo').disabled)return;
   const u=$('scu').value,min=+$('minv').value;FEE=+$('btf').value;
   const base=Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&!stable(x)&&+x.quoteVolume>=min&&+x.lastPrice>0);
   const syms=u==='f'?favs.slice():u==='a'?base.map(x=>x.symbol)
@@ -357,8 +367,39 @@ async function runScan(){
   const cnt={};rows.forEach(r=>cnt[r.note]=(cnt[r.note]||0)+1);
   $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}${only?`, showing ${shown.length}`:''}. `+(['Breakout','Pullback','Near breakout','Pullback zone'].filter(k=>cnt[k]).map(k=>`${cnt[k]} ${k.toLowerCase()}`).join(', ')||'No long setups')+'. Tap a coin to open its chart.';
   $('scgo').disabled=false;
+  if(auto)checkAlerts(rows);
 }
-$('scgo').addEventListener('click',runScan);
+let autoT=null,seeded=false,actx=null,unread=0;const seen=new Set(),baseTitle=document.title;
+function beep(){try{if(!actx)return;const t=actx.currentTime;[0,0.25].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(0.25,t+d);g.gain.exponentialRampToValueAtTime(0.001,t+d+0.18);o.start(t+d);o.stop(t+d+0.2)})}catch(e){}}
+function checkAlerts(rows){
+  const want=$('scal').value,ok={go:want.includes('g'),pb:want.includes('p')};
+  const fresh=rows.filter(r=>{const w=(ok[r.st])||(want.includes('w')&&r.note==='Near breakout');if(!w)return false;
+    const k=r.s+'|'+r.note+'|'+(r.sigT||Math.floor(Date.now()/3e5));if(seen.has(k))return false;seen.add(k);return true});
+  if(!seeded){seeded=true;$('scnext').textContent+=fresh.length?` Already showing ${fresh.length} signal(s) in the table; you'll be alerted to new ones.`:'';return}
+  if(!fresh.length)return;
+  const now=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  $('alerts').style.display='block';
+  $('allist').insertAdjacentHTML('afterbegin',fresh.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,'');
+    return `<div class="r" data-s="${s}" style="padding:6px 0;border-top:1px solid #21262d;cursor:pointer"><span class="m">${now}</span> <b>${s.replace(/USDT$/,'')}</b> <span class="tag ${r.st==='go'?'t-go':r.st==='pb'?'t-pb':'t-w'}">${r.note}</span> `+
+    (r.entry?`${r.note==='Near breakout'?'close above ':'entry '}${fmt(r.entry)} · stop ${fmt(r.stop)} (${r.risk.toFixed(1)}%) · 1.5R ${fmt(r.t15)} · 2R ${fmt(r.t2)}`:'')+`</div>`}).join(''));
+  beep();unread+=fresh.length;document.title=`(${unread}) Alert · ${baseTitle}`;
+  try{if('Notification' in window&&Notification.permission==='granted')fresh.slice(0,3).forEach(r=>new Notification(`${r.s.replace(/USDT$/,'')}: ${r.note}`,{body:r.entry?`Entry ${fmt(r.entry)} · Stop ${fmt(r.stop)} · 1.5R ${fmt(r.t15)}`:''}))}catch(e){}
+}
+function nextMs(){const ms={'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400}[tf]*1000;return ms-(Date.now()%ms)+4000}
+function schedule(){clearTimeout(autoT);if(!$('scauto').checked){$('scnext').textContent='';return}
+  const ms=nextMs();$('scnext').textContent=`Watching ${$('scu').selectedOptions[0].text.toLowerCase()} on ${tf}. Next scan at ${new Date(Date.now()+ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}. Keep this page open.`;
+  autoT=setTimeout(async()=>{await runScan(true);schedule()},ms)}
+$('scauto').addEventListener('change',async()=>{
+  if($('scauto').checked){
+    try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+    try{if('Notification' in window&&Notification.permission==='default')await Notification.requestPermission()}catch(e){}
+    seen.clear();seeded=false;schedule();await runScan(true);
+  }else schedule()});
+$('scu').addEventListener('change',()=>{if($('scauto').checked){seen.clear();seeded=false}schedule()});
+$('allist').addEventListener('click',e=>{const r=e.target.closest('.r');if(!r)return;load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
+$('alclr').addEventListener('click',()=>{$('allist').innerHTML='';$('alerts').style.display='none';unread=0;document.title=baseTitle});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){unread=0;document.title=baseTitle}});
+$('scgo').addEventListener('click',()=>runScan(false));
 $('scu').addEventListener('change',()=>{if($('scu').value==='a')$('sconly').checked=true});
 $('scres').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
 $('tosc').addEventListener('click',()=>$('scan').scrollIntoView({behavior:'smooth'}));
