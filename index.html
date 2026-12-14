@@ -19,7 +19,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 
 button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:34px}
 button.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:600}
 .legend{padding:0 12px 4px;font-size:12px;color:var(--mute)}
-.legend b{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.legend button{min-height:28px;padding:3px 9px;font-size:12px;font-weight:600;opacity:.45}
+.legend button.on{opacity:1;background:var(--panel);color:inherit;border-color:currentColor}
 #chart{flex:1;min-height:300px}
 #rsi{height:120px;border-top:1px solid var(--line)}
 aside{overflow:auto;background:var(--panel)}
@@ -40,7 +42,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 <main>
 <section id="chartWrap">
   <div class="bar"><strong id="sym">—</strong><span id="px"></span><span id="chg"></span><div id="tfs"></div></div>
-  <div class="legend"><b style="color:#f0b90b">EMA 9</b> · <b style="color:#58a6ff">EMA 21</b> · <b style="color:#d2a8ff">VWAP (resets 00:00 UTC)</b> · RSI 14 below</div>
+  <div class="legend" id="inds"></div>
   <div id="chart"></div>
   <div id="rsi"></div>
 </section>
@@ -83,6 +85,19 @@ const lo={lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMar
 const e9=chart.addLineSeries({...lo,color:'#f0b90b'});
 const e21=chart.addLineSeries({...lo,color:'#58a6ff'});
 const vw=chart.addLineSeries({...lo,color:'#d2a8ff',lineWidth:2,lineStyle:2});
+const e50=chart.addLineSeries({...lo,color:'#ff9f43',lineWidth:2});
+const bbo={...lo,color:'rgba(122,162,247,.8)'};
+const bbU=chart.addLineSeries(bbo),bbM=chart.addLineSeries({...bbo,lineStyle:2,color:'rgba(122,162,247,.5)'}),bbL=chart.addLineSeries(bbo);
+const vma=chart.addLineSeries({...lo,color:'#e6edf3',priceScaleId:'v'});
+const IND=[{k:'e9',n:'EMA 9',c:'#f0b90b',s:[e9]},{k:'e21',n:'EMA 21',c:'#58a6ff',s:[e21]},{k:'e50',n:'EMA 50',c:'#ff9f43',s:[e50]},
+  {k:'vw',n:'VWAP',c:'#d2a8ff',s:[vw]},{k:'bb',n:'BB 20,2',c:'#7aa2f7',s:[bbU,bbM,bbL]},{k:'vma',n:'Vol MA 20',c:'#e6edf3',s:[vma]}];
+let on={e9:1,e21:1,e50:1,vw:1,bb:1,vma:1};
+try{Object.assign(on,JSON.parse(localStorage.getItem('ind')||'{}'))}catch(e){}
+function applyInd(){IND.forEach(i=>i.s.forEach(x=>x.applyOptions({visible:!!on[i.k]})));
+  $('inds').innerHTML=IND.map(i=>`<button data-k="${i.k}" class="${on[i.k]?'on':''}" style="color:${i.c}">${i.n}</button>`).join('')+'<span>· RSI 14 below · VWAP resets 00:00 UTC</span>'}
+$('inds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;on[b.dataset.k]=on[b.dataset.k]?0:1;
+  try{localStorage.setItem('ind',JSON.stringify(on))}catch(x){}applyInd()});
+applyInd();
 const rc=LightweightCharts.createChart($('rsi'),{...base,timeScale:{...base.timeScale,visible:false},layout:{...base.layout,attributionLogo:false}});
 const rs=rc.addLineSeries({color:'#d2a8ff',lineWidth:1,priceLineVisible:false});
 rs.createPriceLine({price:70,color:'#ef5350',lineStyle:2,lineWidth:1,axisLabelVisible:false});
@@ -92,13 +107,18 @@ const sync=(a,b)=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(syncin
 sync(chart,rc);sync(rc,chart);
 
 function ema(c,n){const k=2/(n+1);let e;return c.map((d,i)=>{e=i?d.close*k+e*(1-k):d.close;return i>=n-1?{time:d.time,value:e}:{time:d.time}})}
+function sma(c,n,f){let sum=0;return c.map((d,i)=>{sum+=f(d);if(i>=n)sum-=f(c[i-n]);return i>=n-1?{time:d.time,value:sum/n}:{time:d.time}})}
+function bb(c,n=20,k=2){const U=[],M=[],L=[];c.forEach((d,i)=>{if(i<n-1){U.push({time:d.time});M.push({time:d.time});L.push({time:d.time});return}
+  let m=0;for(let j=i-n+1;j<=i;j++)m+=c[j].close;m/=n;let v=0;for(let j=i-n+1;j<=i;j++)v+=(c[j].close-m)**2;const sd=Math.sqrt(v/n);
+  U.push({time:d.time,value:m+k*sd});M.push({time:d.time,value:m});L.push({time:d.time,value:m-k*sd})});return[U,M,L]}
 function vwap(c){let day,pv=0,v=0;return c.map(d=>{const dd=Math.floor(d.t/86400);let gap=false;if(dd!==day){gap=day!==undefined;day=dd;pv=0;v=0}pv+=(d.high+d.low+d.close)/3*d.volume;v+=d.volume;return v&&!gap?{time:d.time,value:pv/v}:{time:d.time}})}
 function rsi(c,n=14){let g=0,l=0;const val=()=>l?100-100/(1+g/l):100;return c.map((d,i)=>{if(!i)return{time:d.time};const ch=d.close-c[i-1].close,u=Math.max(ch,0),w=Math.max(-ch,0);if(i<n){g+=u;l+=w;return{time:d.time}}if(i===n){g=(g+u)/n;l=(l+w)/n}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}return{time:d.time,value:val()}})}
 const toC=a=>({t:a[0]/1000,time:a[0]/1000-OFF,open:+a[1],high:+a[2],low:+a[3],close:+a[4],volume:+a[5]});
 
 function draw(full){
   const v=candles.map(d=>({time:d.time,value:d.volume,color:d.close>=d.open?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'}));
-  const s=[[cs,candles],[vol,v],[e9,ema(candles,9)],[e21,ema(candles,21)],[vw,vwap(candles)],[rs,rsi(candles)]];
+  const[bu,bm,bl]=bb(candles);
+  const s=[[cs,candles],[vol,v],[e9,ema(candles,9)],[e21,ema(candles,21)],[e50,ema(candles,50)],[vw,vwap(candles)],[bbU,bu],[bbM,bm],[bbL,bl],[vma,sma(candles,20,d=>d.volume)],[rs,rsi(candles)]];
   for(const[se,d]of s){if(full)se.setData(d);else if(d.length)se.update(d[d.length-1])}
 }
 function setPrice(p,chg){$('px').textContent=fmt(p);if(chg!=null){$('chg').textContent=(chg>=0?'+':'')+(+chg).toFixed(2)+'%';$('chg').className=chg>=0?'up':'dn'}}
@@ -109,12 +129,12 @@ async function load(s){
   document.querySelectorAll('#list tr').forEach(r=>r.classList.toggle('sel',r.dataset.s===s));
   if(ws){ws.onclose=null;ws.close();ws=null}
   try{
-    const k=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=500`);
+    const k=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=1000`);
     if(id!==req)return;
     candles=k.map(toC);
     const p=candles.length?candles[candles.length-1].close:1,pr=dp(p);
     const pf={priceFormat:{type:'price',precision:pr,minMove:10**-pr}};
-    [cs,e9,e21,vw].forEach(x=>x.applyOptions(pf));
+    [cs,e9,e21,e50,vw,bbU,bbM,bbL].forEach(x=>x.applyOptions(pf));
     draw(true);chart.timeScale().scrollToRealTime();
     setPrice(p,tick[s]);showErr('');
   }catch(e){showErr('Could not load chart data from Binance ('+e.message+').');return}
