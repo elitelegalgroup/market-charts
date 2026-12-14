@@ -347,7 +347,7 @@ async function runScan(){
     const ent=r.entry?(r.zone?`${fmt(r.zone[0])}–${fmt(r.zone[1])}`:(r.note==='Near breakout'?'close above ':'')+fmt(r.entry)):'–';
     return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small></td>
     <td><span class="tag ${cls[r.st]}">${r.note}</span></td><td>${ent}</td>
-    <td>${r.stop?fmt(r.stop)+'<small>'+r.risk.toFixed(1)+'% · fees '+r.fee.toFixed(2)+'R</small>':'–'}</td>
+    <td>${r.stop?fmt(r.stop)+'<small>'+r.risk.toFixed(1)+'% · <span class="'+(r.fee>0.25?'dn':'')+'">fees '+r.fee.toFixed(2)+'R</span></small>':'–'}</td>
     <td>${r.t15?fmt(r.t15):'–'}</td><td>${r.t2?fmt(r.t2):'–'}</td>
     <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||'<tr><td colspan="8" class="m">No data.</td></tr>';
   $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}. Tap a coin to open its chart.`;
