@@ -91,7 +91,7 @@ const sync=(a,b)=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(syncin
 sync(chart,rc);sync(rc,chart);
 
 function ema(c,n){const k=2/(n+1);let e;return c.map((d,i)=>{e=i?d.close*k+e*(1-k):d.close;return i>=n-1?{time:d.time,value:e}:{time:d.time}})}
-function vwap(c){let day,pv=0,v=0;return c.map(d=>{const dd=Math.floor(d.t/86400);if(dd!==day){day=dd;pv=0;v=0}pv+=(d.high+d.low+d.close)/3*d.volume;v+=d.volume;return v?{time:d.time,value:pv/v}:{time:d.time}})}
+function vwap(c){let day,pv=0,v=0;return c.map(d=>{const dd=Math.floor(d.t/86400);let gap=false;if(dd!==day){gap=day!==undefined;day=dd;pv=0;v=0}pv+=(d.high+d.low+d.close)/3*d.volume;v+=d.volume;return v&&!gap?{time:d.time,value:pv/v}:{time:d.time}})}
 function rsi(c,n=14){let g=0,l=0;const val=()=>l?100-100/(1+g/l):100;return c.map((d,i)=>{if(!i)return{time:d.time};const ch=d.close-c[i-1].close,u=Math.max(ch,0),w=Math.max(-ch,0);if(i<n){g+=u;l+=w;return{time:d.time}}if(i===n){g=(g+u)/n;l=(l+w)/n}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}return{time:d.time,value:val()}})}
 const toC=a=>({t:a[0]/1000,time:a[0]/1000-OFF,open:+a[1],high:+a[2],low:+a[3],close:+a[4],volume:+a[5]});
 
