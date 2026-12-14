@@ -38,7 +38,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 </style>
 </head>
 <body>
-<header><h1>Binance top gainers</h1><button id="tobt">Backtest ↓</button><span id="upd">Loading…</span></header>
+<header><h1>Binance top gainers</h1><button id="tosc" class="on">Scan ↓</button><button id="tobt">Backtest ↓</button><span id="upd">Loading…</span></header>
 <main>
 <section id="chartWrap">
   <div class="bar"><strong id="sym">—</strong><span id="px"></span><span id="chg"></span><div id="tfs"></div></div>
@@ -66,6 +66,32 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 #backtest ul{margin:8px 0;padding-left:20px;color:var(--mute);font-size:14px}#backtest li{margin:4px 0}
 .best{background:#16261f}
 </style>
+<style>
+#scan{padding:20px 14px 10px;max-width:1240px}
+#scan h2{margin:0 0 6px;font-size:22px;color:var(--acc)}
+#scan .filters{position:static;background:none;border:0;padding:10px 0;flex-wrap:wrap}
+#scan td,#scan th{text-align:right;vertical-align:top}#scan td:first-child,#scan th:first-child,#scan td:nth-child(2),#scan th:nth-child(2){text-align:left}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.t-go{background:#123d2f;color:#3fd8a8}.t-pb{background:#14304d;color:#79b8ff}.t-w{background:#3d3110;color:#f0b90b}.t-x{background:#3d1a1a;color:#ff7b72}.t-n{background:#21262d;color:#8b949e}
+#scan small{color:var(--mute);display:block;font-size:12px}
+</style>
+<section id="scan">
+  <h2>Scan for setups</h2>
+  <p class="m" style="margin:0">Checks each coin against your rules on the chart's current timeframe, using closed candles only. Levels are a starting point. Always check the chart before trading.</p>
+  <div class="filters">Coins
+    <select id="scu"><option value="g">Current top gainers (25)</option><option value="f">My favourites</option></select>
+    <button id="scgo" class="on">Scan now</button><span id="scst" class="m"></span>
+  </div>
+  <table class="stack"><thead><tr><th>Coin</th><th>Status</th><th>Entry / trigger</th><th>Stop (risk)</th><th>Target 1.5R</th><th>Target 2R</th><th>Moves per candle</th><th>RSI · Vol</th></tr></thead>
+  <tbody id="scres"><tr><td colspan="8" class="m" style="text-align:left">Press Scan now.</td></tr></tbody></table>
+  <ul style="margin:8px 0;padding-left:20px;color:var(--mute);font-size:14px">
+    <li><span class="tag t-go">Breakout</span> your setup fired in the last 2 candles: close above the upper band, above EMA 50, volume 1.5×+.</li>
+    <li><span class="tag t-pb">Pullback</span> uptrend, price dipped to EMA 21 / VWAP and closed back above EMA 9 in the last 2 candles.</li>
+    <li><span class="tag t-w">Near breakout</span> uptrend and pressing the upper band. Trigger = a close above the level shown, on 1.5× volume. <span class="tag t-w">Pullback zone</span> uptrend and sitting on EMA 21 / VWAP. Trigger = a green close above EMA 9.</li>
+    <li><span class="tag t-x">Stretched</span> uptrend but too far above EMA 21 or RSI over 75, so wait for a pullback. <span class="tag t-x">Avoid</span> below VWAP and EMA 50.</li>
+    <li>Breakout stops go just under VWAP / EMA 50; pullback stops under recent lows. "Moves per candle" is the average 5m range (ATR). Under about 0.8%, fees take a big share of each trade. Size each trade from the stop.</li>
+  </ul>
+</section>
 <section id="backtest">
   <h2>Backtest</h2>
   <p class="m" style="margin:0">Tests three long-only strategies on recent Binance candles at the chart's current timeframe. Each coin gets the last 1,000 candles (about 3.5 days on 5m). Results include the trading fee you choose (Binance spot standard is 0.1% each way). Past results don't guarantee future ones.</p>
@@ -282,6 +308,54 @@ function marks(){
     m.push({time:t.t1,position:'aboveBar',color:t.r>0?'#26a69a':'#ef5350',shape:'circle',text:sg(t.r)+'R'})}
   m.sort((a,b)=>a.time-b.time);cs.setMarkers(m);
 }
+function scan1(c){
+  const n=c.length;if(n<60)return null;
+  const E9=ema(c,9),E21=ema(c,21),E50=ema(c,50),VW=vwap(c),[BU,BM]=bb(c),VM=sma(c,20,d=>d.volume),R=rsi(c),v=(a,i)=>a[i]?a[i].value:undefined;
+  const i=n-1,p=c[i].close,e9=v(E9,i),e21=v(E21,i),e50=v(E50,i),vw=v(VW,i)??v(VW,i-1)??e21,bu=v(BU,i),vm=v(VM,i),rs=v(R,i);
+  let atr=0;for(let j=n-14;j<n;j++)atr+=Math.max(c[j].high-c[j].low,Math.abs(c[j].high-c[j-1].close),Math.abs(c[j].low-c[j-1].close));atr/=14;
+  const up=p>e50&&p>vw&&e9>e21,lowN=k=>Math.min(...c.slice(n-k).map(d=>d.low)),highN=k=>Math.max(...c.slice(n-k).map(d=>d.high));
+  let sig='';for(let j=n-2;j<n;j++){const bj=v(BU,j),mj=v(VM,j),wj=v(VW,j);
+    if(c[j].close>bj&&c[j].close>v(E50,j)&&c[j].volume>1.5*mj)sig='go';
+    else if(!sig&&wj!==undefined&&c[j].close>v(E50,j)&&c[j].close>wj&&v(E9,j)>v(E21,j)){const lvl=Math.max(v(E21,j-1)||0,v(VW,j-1)||0);
+      if(c[j-1].low<=lvl*1.001&&c[j].close>c[j].open&&c[j].close>v(E9,j)&&c[j].volume>mj)sig='pb'}}
+  const bStop=Math.min(vw,e50)-0.1*atr;
+  let st,entry,stop,note='';
+  if(p<vw&&p<e50){st='x';note='Avoid'}
+  else if(sig==='go'&&up){st='go';note='Breakout';entry=p;stop=bStop;
+    if((p-e21)>2.5*atr||rs>78){st='x';note='Stretched';entry=Math.max(e21,vw);stop=lowN(12)-0.1*atr;if(stop>=entry)stop=entry-1.5*atr}}
+  else if(sig==='pb'){st='pb';note='Pullback';entry=p;stop=lowN(3)-0.1*atr}
+  else if(up&&((p-e21)>2.5*atr||rs>75)){st='x';note='Stretched';entry=Math.max(e21,vw);stop=lowN(12)-0.1*atr;if(stop>=entry)stop=entry-1.5*atr}
+  else if(up&&p>=bu-0.5*atr){st='w';note='Near breakout';entry=Math.max(bu,highN(24));stop=bStop}
+  else if(up&&p-Math.max(e21,vw)<=0.6*atr){st='w';note='Pullback zone';entry=Math.max(e21,vw);stop=Math.min(lowN(6),Math.min(e21,vw)-atr)-0.1*atr}
+  else{st='n';note=up?'Uptrend, no setup':'No clear trend'}
+  const r=entry&&stop<entry?entry-stop:null;
+  return{st,note,p,entry,stop:r?stop:null,risk:r?r/entry*100:null,t15:r?entry+1.5*r:null,t2:r?entry+2*r:null,fee:r?2*FEE*entry/r:null,
+    atr:atr/p*100,rsi:rs,volx:vm?c[i].volume/vm:0,zone:note==='Pullback zone'?[Math.min(e21,vw),Math.max(e21,vw)]:null}
+}
+async function runScan(){
+  const u=$('scu').value,min=+$('minv').value;FEE=+$('btf').value;
+  const syms=u==='f'?favs.slice():Object.values(all).filter(x=>!/(UP|DOWN|BULL|BEAR)USDT$/.test(x.symbol)&&+x.quoteVolume>=min&&+x.lastPrice>0)
+    .sort((a,b)=>b.priceChangePercent-a.priceChangePercent).slice(0,25).map(x=>x.symbol);
+  if(!syms.length){$('scst').textContent=u==='f'?'Add some favourites first.':'Gainers list not loaded yet, try again in a few seconds.';return}
+  $('scgo').disabled=true;const rows=[];let done=0;
+  await Promise.all([0,1,2,3].map(async w=>{for(let k=w;k<syms.length;k+=4){const s=syms[k];
+    try{const kl=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`);const r=scan1(kl.map(toC).slice(0,-1));if(r)rows.push({s,...r,chg:tick[s]})}catch(e){}
+    $('scst').textContent=`Scanning ${++done} of ${syms.length}…`}}));
+  const ord={go:0,pb:1,w:2,x:3,n:4};rows.sort((a,b)=>ord[a.st]-ord[b.st]||(b.chg||0)-(a.chg||0));
+  const cls={go:'t-go',pb:'t-pb',w:'t-w',x:'t-x',n:'t-n'};
+  $('scres').innerHTML=rows.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,''),c=r.chg||0;
+    const ent=r.entry?(r.zone?`${fmt(r.zone[0])}–${fmt(r.zone[1])}`:(r.note==='Near breakout'?'close above ':'')+fmt(r.entry)):'–';
+    return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small></td>
+    <td><span class="tag ${cls[r.st]}">${r.note}</span></td><td>${ent}</td>
+    <td>${r.stop?fmt(r.stop)+'<small>'+r.risk.toFixed(1)+'% · fees '+r.fee.toFixed(2)+'R</small>':'–'}</td>
+    <td>${r.t15?fmt(r.t15):'–'}</td><td>${r.t2?fmt(r.t2):'–'}</td>
+    <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||'<tr><td colspan="8" class="m">No data.</td></tr>';
+  $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}. Tap a coin to open its chart.`;
+  $('scgo').disabled=false;
+}
+$('scgo').addEventListener('click',runScan);
+$('scres').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
+$('tosc').addEventListener('click',()=>$('scan').scrollIntoView({behavior:'smooth'}));
 $('btgo').addEventListener('click',()=>{FEE=+$('btf').value;runBT()});
 $('btm').addEventListener('change',marks);
 $('tobt').addEventListener('click',()=>$('backtest').scrollIntoView({behavior:'smooth'}));
