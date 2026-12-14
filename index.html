@@ -344,7 +344,7 @@ async function runScan(){
   await Promise.all([0,1,2,3,4,5].map(async w=>{for(let k=w;k<syms.length;k+=6){const s=syms[k];
     try{const kl=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`);const r=scan1(kl.map(toC).slice(0,-1));if(r)rows.push({s,...r,chg:tick[s]})}catch(e){}
     $('scst').textContent=`Scanning ${++done} of ${syms.length}…`}}));
-  const ord={go:0,pb:1,w:2,x:3,n:4};rows.sort((a,b)=>ord[a.st]-ord[b.st]||(b.chg||0)-(a.chg||0));
+  const ord={go:0,pb:1,w:2,x:3,n:4};rows.sort((a,b)=>ord[a.st]-ord[b.st]||(u==='l'?(a.chg||0)-(b.chg||0):(b.chg||0)-(a.chg||0)));
   const cls={go:'t-go',pb:'t-pb',w:'t-w',x:'t-x',n:'t-n'};
   const only=$('sconly').checked,shown=only?rows.filter(r=>r.st!=='n'&&r.note!=='Avoid'):rows;
   $('scres').innerHTML=shown.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,''),c=r.chg||0;
@@ -355,7 +355,7 @@ async function runScan(){
     <td>${r.t15?fmt(r.t15):'–'}</td><td>${r.t2?fmt(r.t2):'–'}</td>
     <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||`<tr><td colspan="8" class="m" style="text-align:left">${rows.length?'No setups right now.':'No data.'}</td></tr>`;
   const cnt={};rows.forEach(r=>cnt[r.note]=(cnt[r.note]||0)+1);
-  $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}${only?`, showing ${shown.length}`:''}. `+['Breakout','Pullback','Near breakout','Pullback zone'].filter(k=>cnt[k]).map(k=>`${cnt[k]} ${k.toLowerCase()}`).join(', ')+'. Tap a coin to open its chart.';
+  $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}${only?`, showing ${shown.length}`:''}. `+(['Breakout','Pullback','Near breakout','Pullback zone'].filter(k=>cnt[k]).map(k=>`${cnt[k]} ${k.toLowerCase()}`).join(', ')||'No long setups')+'. Tap a coin to open its chart.';
   $('scgo').disabled=false;
 }
 $('scgo').addEventListener('click',runScan);
