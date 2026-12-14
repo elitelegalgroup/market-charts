@@ -68,9 +68,10 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 </style>
 <section id="backtest">
   <h2>Backtest</h2>
-  <p class="m" style="margin:0">Tests three long-only strategies on recent Binance candles at the chart's current timeframe. Each coin gets the last 1,000 candles (about 3.5 days on 5m). Results include Binance's 0.1% spot fee each way. Past results don't guarantee future ones.</p>
+  <p class="m" style="margin:0">Tests three long-only strategies on recent Binance candles at the chart's current timeframe. Each coin gets the last 1,000 candles (about 3.5 days on 5m). Results include the trading fee you choose (Binance spot standard is 0.1% each way). Past results don't guarantee future ones.</p>
   <div class="filters">Coins
     <select id="btu"><option value="g">Current top gainers (25)</option><option value="f">My favourites</option><option value="m">Majors: BTC, ETH, SOL, BNB, XRP, DOGE</option></select>
+    Fee per side <select id="btf"><option value="0.001">0.1% (standard)</option><option value="0.00075">0.075% (paying in BNB)</option><option value="0">0% (raw edge, no fees)</option></select>
     <button id="btgo" class="on">Run backtest</button><span id="btst" class="m"></span>
   </div>
   <table class="stack"><thead><tr><th>Strategy</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th>Total R</th><th>Worst drawdown</th></tr></thead><tbody id="btres"><tr><td colspan="6" class="m" style="text-align:left">Press Run backtest.</td></tr></tbody></table>
@@ -220,7 +221,7 @@ $('srch').addEventListener('submit',e=>{e.preventDefault();let s=$('sq').value.t
   if(Object.keys(all).length&&!all[s]){showErr(s.replace(/USDT$/,'')+' has no USDT pair on Binance.');return}
   $('sq').value='';$('sq').blur();showErr('');load(s);if(innerWidth<=800)scrollTo({top:0,behavior:'smooth'})});
 $('minv').addEventListener('change',render);
-const FEE=0.001,NAMES={A:'A · Your setup (BB + EMA 50 + volume)',B:'B · Your setup + VWAP & EMA 9/21',C:'C · Pullback to EMA 21 / VWAP'};
+let FEE=0.001;const NAMES={A:'A · Your setup (BB + EMA 50 + volume)',B:'B · Your setup + VWAP & EMA 9/21',C:'C · Pullback to EMA 21 / VWAP'};
 function bt(c,st){
   const n=c.length,tr=[];if(n<60)return tr;
   const E9=ema(c,9),E21=ema(c,21),E50=ema(c,50),VW=vwap(c),[BU,BM]=bb(c),VM=sma(c,20,d=>d.volume),v=(a,i)=>a[i]?a[i].value:undefined;
@@ -281,7 +282,7 @@ function marks(){
     m.push({time:t.t1,position:'aboveBar',color:t.r>0?'#26a69a':'#ef5350',shape:'circle',text:sg(t.r)+'R'})}
   m.sort((a,b)=>a.time-b.time);cs.setMarkers(m);
 }
-$('btgo').addEventListener('click',runBT);
+$('btgo').addEventListener('click',()=>{FEE=+$('btf').value;runBT()});
 $('btm').addEventListener('change',marks);
 $('tobt').addEventListener('click',()=>$('backtest').scrollIntoView({behavior:'smooth'}));
 setMode(mode);
