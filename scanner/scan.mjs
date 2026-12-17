@@ -14,6 +14,13 @@ const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const FIXED_CHATS = (process.env.TELEGRAM_CHAT_ID || '').split(',').map(s => s.trim()).filter(Boolean);
 const STATE_FILE = process.env.STATE_FILE || '.state/state.json';
 const PAGE = 'https://elitelegalgroup.github.io/market-charts/';
+// When the Cloudflare worker is set, it owns Telegram commands (/start etc.); this scanner only sends
+// 4h signals to the worker's subscribers and gives the worker its list of the most active coins.
+const WORKER_URL = (process.env.WORKER_URL || '').replace(/\/$/, '');
+import crypto from 'node:crypto';
+const workerKey = () => crypto.createHash('sha256').update(TOKEN).digest('hex');
+async function workerSubscribers() { const r = await fetch(WORKER_URL + '/subscribers', { headers: { 'x-key': workerKey() } }); if (!r.ok) throw new Error('worker HTTP ' + r.status); return (await r.json()).map(String); }
+async function workerCoins(list) { const r = await fetch(WORKER_URL + '/coins', { method: 'POST', headers: { 'x-key': workerKey(), 'content-type': 'application/json' }, body: JSON.stringify(list) }); console.log('Sent', list.length, 'active coins to worker:', r.status); }
 const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com', 'https://api2.binance.com', 'https://api3.binance.com'];
 const TF_SEC = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 
@@ -105,7 +112,10 @@ async function main() {
 
   let M = null;
   try { M = marketState(await klines('BTCUSDT', '1h', 2300)); } catch (e) { console.log('BTC fetch failed:', e.message); }
-  await handleUpdates(state, M);
+  if (WORKER_URL && TOKEN) {
+    try { const subs = await workerSubscribers(); state.chats = [...new Set([...state.chats, ...subs])]; console.log(`Worker subscribers: ${subs.length}`); }
+    catch (e) { console.log('Could not read worker subscribers:', e.message); }
+  } else await handleUpdates(state, M);
   if (!M) { if (!state.errSent) { for (const c of chats()) await send(c, '⚠️ Signal scanner could not reach Binance this run. It will keep retrying.'); state.errSent = true; } save(state); process.exitCode = 1; return; }
   state.errSent = false;
 
@@ -118,6 +128,10 @@ async function main() {
     && !/^(USDC|FDUSD|TUSD|USDP|DAI|BUSD|USD1|RWUSD|USDE|PYUSD|EUR|AEUR|EURI|BFUSD|XUSD|USDS|USTC|PAXG|XAUT)USDT$/.test(x.symbol)
     && !(Math.abs(+x.lastPrice - 1) < 0.03 && +x.highPrice / +x.lowPrice < 1.01) && +x.quoteVolume >= MIN_VOL && +x.lastPrice > 0);
   state.lastScan = Date.now(); state.lastCount = coins.length;
+  if (WORKER_URL && TOKEN) {
+    const active = coins.filter(x => +x.quoteVolume >= 5e6).sort((a, b) => (+b.highPrice / +b.lowPrice) - (+a.highPrice / +a.lowPrice)).slice(0, 42).map(x => x.symbol);
+    try { await workerCoins(active); } catch (e) { console.log('Could not send coins to worker:', e.message); }
+  }
   console.log(`Market ok=${ok} BTC=${M.p} avg50d=${M.avg.toFixed(0)}; scanning ${coins.length} coins on ${TF}`);
 
   const found = [];

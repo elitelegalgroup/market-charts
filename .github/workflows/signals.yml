@@ -28,6 +28,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TF: 4h
+          WORKER_URL: https://scalp-signals.omar-hijazi.workers.dev
           MIN_VOL: '1000000'
       - uses: actions/cache/save@v4
         if: always()
