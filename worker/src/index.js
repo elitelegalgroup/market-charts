@@ -8,7 +8,11 @@
 //   volume >= 3x its 20-bar average, not stretched (< 2.5 ATR above EMA 21, RSI <= 78),
 //   stop = middle band, at least 1% away. Target 2R. Max hold 1 hour.
 // State lives in a D1 table (strongly consistent, so alerts and commands are never doubled).
-const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com', 'https://api2.binance.com', 'https://api3.binance.com'];
+// Binance blocks Cloudflare's servers (HTTP 403/451), so candles come from MEXC, which uses the same API format
+// and symbols. Prices track Binance closely; the alert says so. The probe below shows which sources are reachable.
+const HOSTS = ['https://api.mexc.com'];
+const BINANCE = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com', 'https://api2.binance.com', 'https://api3.binance.com'];
+const ITV = { '1h': '60m' }; // MEXC names the hourly interval 60m
 const PAGE = 'https://elitelegalgroup.github.io/market-charts/';
 const GROUPS = 3, PER_GROUP = 14, MAX_TRADES = 5, HOLD_MS = 3600e3;
 const DEFAULT_COINS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT', 'BNBUSDT', 'SUIUSDT', 'ADAUSDT', 'PEPEUSDT', 'LINKUSDT', 'AVAXUSDT', 'WIFUSDT', 'ENAUSDT', 'TRXUSDT'];
@@ -21,7 +25,7 @@ async function get(p) {
 const toC = a => ({ t: a[0] / 1000, open: +a[1], high: +a[2], low: +a[3], close: +a[4], volume: +a[5] });
 const ema = (a, n) => { const k = 2 / (n + 1); let e; return a.map((v, i) => (e = i ? v * k + e * (1 - k) : v)); };
 const avg = (a, from, to) => { let s = 0; for (let j = from; j <= to; j++) s += a[j]; return s / (to - from + 1); };
-async function closed(s, itv, limit, sec) { const k = await get(`/api/v3/klines?symbol=${s}&interval=${itv}&limit=${limit}`); const now = Date.now() / 1000; return k.map(toC).filter(d => d.t + sec <= now); }
+async function closed(s, itv, limit, sec) { const k = await get(`/api/v3/klines?symbol=${s}&interval=${ITV[itv] || itv}&limit=${limit}`); const now = Date.now() / 1000; return k.map(toC).filter(d => d.t + sec <= now); }
 
 function breakout(c) {
   const n = c.length, i = n - 1; if (n < 60) return null;
@@ -136,7 +140,7 @@ async function scan(env, st, group) {
     const key = `${f.s}|${f.t}`; if (st.sent[key]) continue; st.sent[key] = Date.now(); changed = true;
     st.lastSig = st.lastSig || {}; st.lastSig[f.s] = { stop: f.stop, target: f.target, at: Date.now() };
     const c = f.s.replace(/USDT$/, '');
-    const text = `⚡ Scalp entry: ${c}/USDT (5m)\nEntry ≈ ${fmt(f.entry)}\nStop loss ${fmt(f.stop)} (${f.riskPct.toFixed(1)}% risk)\nTake profit (2R) ${fmt(f.target)}\nExit by ${clock(Date.now() + HOLD_MS)} if neither is hit\nVolume ${f.volx.toFixed(1)}× · RSI ${Math.round(f.rsi)} · 1h and 15m trending up\n\nTook it? Send: /track ${c} YOUR_ENTRY\nCheck the chart: ${PAGE}`;
+    const text = `⚡ Scalp entry: ${c}/USDT (5m)\nEntry ≈ ${fmt(f.entry)}\nStop loss ${fmt(f.stop)} (${f.riskPct.toFixed(1)}% risk)\nTake profit (2R) ${fmt(f.target)}\nExit by ${clock(Date.now() + HOLD_MS)} if neither is hit\nVolume ${f.volx.toFixed(1)}× · RSI ${Math.round(f.rsi)} · 1h and 15m trending up\n(Levels from MEXC prices, usually within 0.1% of Binance. Check the Binance price before entering.)\n\nTook it? Send: /track ${c} YOUR_ENTRY\nCheck the chart: ${PAGE}`;
     for (const chat of st.chats) await send(env, chat, text);
   }
   for (const [k, v] of Object.entries(st.sent)) if (Date.now() - v > 2 * 864e5) { delete st.sent[k]; changed = true; }
@@ -176,7 +180,7 @@ export default {
     }
     if (url.pathname === '/probe') {
       const out = {};
-      for (const h of HOSTS) { try { const r = await fetch(h + '/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=2'); out[h] = r.status; } catch (e) { out[h] = String(e.message || e).slice(0, 60); } }
+      for (const h of BINANCE) { try { const r = await fetch(h + '/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=2'); out[h] = r.status; } catch (e) { out[h] = String(e.message || e).slice(0, 60); } }
       const alt = { mexc: 'https://api.mexc.com/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=2', okx: 'https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=5m&limit=2', bybit: 'https://api.bybit.com/v5/market/kline?category=spot&symbol=BTCUSDT&interval=5&limit=2', kucoin: 'https://api.kucoin.com/api/v1/market/candles?type=5min&symbol=BTC-USDT', gate: 'https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=BTC_USDT&interval=5m&limit=2', bitget: 'https://api.bitget.com/api/v2/spot/market/candles?symbol=BTCUSDT&granularity=5min&limit=2' };
       for (const [k, u] of Object.entries(alt)) { try { const r = await fetch(u); out[k] = r.status; } catch (e) { out[k] = String(e.message || e).slice(0, 60); } }
       out.colo = (req.cf && req.cf.colo) || null;
