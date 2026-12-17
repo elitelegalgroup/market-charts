@@ -1,0 +1,36 @@
+name: Telegram signals
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: signals
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: signals-state-${{ github.run_id }}
+          restore-keys: signals-state-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Scan and send signals
+        run: node scanner/scan.mjs
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TF: 4h
+          MIN_VOL: '1000000'
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: signals-state-${{ github.run_id }}
