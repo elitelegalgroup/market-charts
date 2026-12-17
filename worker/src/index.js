@@ -62,7 +62,7 @@ async function handleUpdates(env, st) {
       await send(env, id, `Subscribed. You'll get:\n• ⚡ Scalp entries (1h → 15m → 5m), checked every minute on the ${PER_GROUP * GROUPS} most active coins\n• ★ 4h quality breakouts\nEach alert gives the entry, stop loss and take-profit.\n\n${HELP}\n\nAlerts are analysis, not financial advice.`);
     } else if (cmd === '/stop') { st.chats = st.chats.filter(c => c !== id); await send(env, id, 'Unsubscribed. Send /start to subscribe again.'); }
     else if (cmd === '/status') {
-      await send(env, id, `Scanner running. Last scan ${st.lastScan ? clock(st.lastScan) : 'not yet'} · watching ${(st.coins && st.coins.list || DEFAULT_COINS).length} coins · ${st.chats.length} subscriber(s) · ${(st.trades[id] || []).length} tracked trade(s).`);
+      await send(env, id, `Scanner running. Last scan ${st.lastScan ? clock(st.lastScan) : 'not yet'}${st.health ? ` (${st.health.ok}/${st.health.of} coins loaded)` : ''} · watching ${(st.coins && st.coins.list || DEFAULT_COINS).length} coins · ${st.chats.length} subscriber(s) · ${(st.trades[id] || []).length} tracked trade(s).`);
     } else if (cmd === '/track') {
       const s = sym(parts[1]), en = +parts[2]; let sp = +parts[3], tp = +parts[4];
       const last = st.lastSig && st.lastSig[s];
@@ -118,10 +118,11 @@ async function checkTrades(env, st) {
 async function scan(env, st, group) {
   const coins = (st.coins && st.coins.list && st.coins.list.length ? st.coins.list : DEFAULT_COINS).slice(0, GROUPS * PER_GROUP);
   const mine = coins.filter((_, i) => i % GROUPS === group);
-  const found = [];
+  const found = [];let okN = 0, lastErr = '';
   await Promise.all(mine.map(async s => {
-    try { const c = await closed(s, '5m', 300, 300); const b = breakout(c); if (b) found.push({ s, ...b, live: null }); } catch (e) {}
+    try { const c = await closed(s, '5m', 300, 300); okN++; const b = breakout(c); if (b) found.push({ s, ...b, live: null }); } catch (e) { lastErr = String(e.message || e).slice(0, 120); }
   }));
+  st.health = { at: Date.now(), group, ok: okN, of: mine.length, err: lastErr, found: found.length };
   const out = [];
   for (const f of found.slice(0, 4)) {
     try {
