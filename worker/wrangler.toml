@@ -1,0 +1,11 @@
+name = "scalp-signals"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "scalp-signals"
+database_id = "REPLACE_WITH_D1_ID"
