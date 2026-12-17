@@ -84,7 +84,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
   <p class="m" style="margin:0">Checks each coin against your rules (long setups only, as Binance spot can't short) on the chart's current timeframe, using closed candles only. Levels are a starting point. Always check the chart before trading.</p>
   <div class="filters">Coins
     <select id="scu"><option value="g">Current top gainers (25)</option><option value="l">Current top losers (25)</option><option value="a">All coins (USDT pairs above min volume)</option><option value="f">My favourites</option></select>
-    <label style="display:flex;align-items:center;gap:6px;color:var(--ink);font-weight:600"><input type="checkbox" id="scq" checked style="width:18px;height:18px"> Quality mode</label>
+    Mode <select id="scmode"><option value="q">Quality (best on 4h)</option><option value="s">Scalp: 1h → 15m → 5m</option><option value="a">All setups</option></select>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="sconly" style="width:18px;height:18px"> Only show setups</label>
     <button id="scgo" class="on">Scan now</button><span id="scst" class="m"></span>
   </div>
@@ -100,7 +100,8 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
   <table class="stack"><thead><tr><th>Coin</th><th>Status</th><th>Entry / trigger</th><th>Stop (risk)</th><th>Target 2R</th><th>Target 3R</th><th>Moves per candle</th><th>RSI · Vol</th></tr></thead>
   <tbody id="scres"><tr><td colspan="8" class="m" style="text-align:left">Press Scan now.</td></tr></tbody></table>
   <ul style="margin:8px 0;padding-left:20px;color:var(--mute);font-size:14px">
-    <li><b>Quality mode (on by default)</b> shows only the strictest setups, built from the rules that did best in testing: <span class="tag t-go">★ Quality breakout</span> = your setup + VWAP and EMA 9/21 (strategy B), a close above the upper band on <b>3× volume or more</b>, stop at least <b>1%</b> away, the coin's <b>1-hour trend up</b>, and BTC above both its 1-hour EMA 21 and its <b>50-day average</b>. Targets 2R and 3R (3R did best). <span class="tag t-w">Quality watch</span> = everything lines up except the breakout candle: wait for a close above the level on 3× volume. Expect only a few signals a week, and none while BTC is falling. Untick it to see every setup.</li>
+    <li><b>Scalp mode (1h → 15m → 5m)</b> flags <span class="tag t-go">⚡ Scalp entry</span> when all three charts agree: the coin's <b>1-hour</b> trend is up (above EMA 50, EMA 21 above EMA 50), the <b>15-minute</b> chart has momentum (above EMA 21, EMA 9 above EMA 21), and the last <b>5-minute</b> candles broke above the upper band, above VWAP and EMA 50, on <b>3× volume or more</b>, with the stop (middle band) at least 1% away. No BTC filter. Exit at the stop, the 2R target, or after <b>1 hour</b>, whichever comes first. Scanning always uses 5m candles in this mode; auto-scan runs every 5 minutes.</li>
+    <li><b>Quality mode</b> shows only the strictest setups, built from the rules that did best in testing: <span class="tag t-go">★ Quality breakout</span> = your setup + VWAP and EMA 9/21 (strategy B), a close above the upper band on <b>3× volume or more</b>, stop at least <b>1%</b> away, the coin's <b>1-hour trend up</b>, and BTC above both its 1-hour EMA 21 and its <b>50-day average</b>. Targets 2R and 3R (3R did best). <span class="tag t-w">Quality watch</span> = everything lines up except the breakout candle: wait for a close above the level on 3× volume. Expect only a few signals a week, and none while BTC is falling. Untick it to see every setup.</li>
     <li><span class="tag t-go">Breakout</span> your setup fired in the last 2 candles: close above the upper band, above EMA 50, volume 1.5×+.</li>
     <li><span class="tag t-pb">Pullback</span> uptrend, price dipped to EMA 21 / VWAP and closed back above EMA 9 in the last 2 candles.</li>
     <li><span class="tag t-w">Near breakout</span> uptrend and pressing the upper band. Trigger = a close above the level shown, on 1.5× volume. <span class="tag t-w">Pullback zone</span> uptrend and sitting on EMA 21 / VWAP. Trigger = a green close above EMA 9.</li>
@@ -156,8 +157,13 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxs" style="width:18px;height:18px"> Skip if up 30%+ in 24h</label>
     <label style="display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="bxa" style="width:18px;height:18px"> Active hours only</label>
   </div>
-  <div class="filters" style="padding-top:0"><button id="btgo" class="on">Run backtest</button><button id="btcmpgo">Compare all settings</button><button id="btqp">Test quality mode rules</button><span id="btst" class="m"></span></div>
+  <div class="filters" style="padding-top:0"><button id="btgo" class="on">Run backtest</button><button id="btcmpgo">Compare all settings</button><button id="btqp">Test quality mode rules</button><button id="btsp">Test scalp rules (1h → 15m → 5m)</button><span id="btst" class="m"></span></div>
   <table class="stack"><thead><tr><th>Strategy</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th>Total R</th><th>Worst drawdown</th></tr></thead><tbody id="btres"><tr><td colspan="6" class="m" style="text-align:left">Press Run backtest, or Compare all settings to find the best combination.</td></tr></tbody></table>
+  <div id="btscw" style="display:none;margin-top:16px">
+    <h3 style="margin:0 0 4px;font-size:17px">Scalp rules: 1h trend, 15m momentum, 5m entry</h3>
+    <table class="stack"><thead><tr><th>Target</th><th>Max hold</th><th>Volume</th><th>Trades</th><th>Win rate</th><th>Avg R, older 2/3</th><th>Avg R, newest 1/3</th><th>Avg R, all</th><th>Worst drawdown</th></tr></thead><tbody id="btsc"></tbody></table>
+    <p class="m" id="btscn" style="font-size:13px"></p>
+  </div>
   <div id="btcmpw" style="display:none;margin-top:16px">
     <h3 style="margin:0 0 4px;font-size:17px">Best settings: ranked on older data, checked on the newest third</h3>
     <table class="stack"><thead><tr><th>#</th><th>Strategy</th><th>Exit</th><th>Filters</th><th>Trades</th><th>Win rate</th><th>Avg R, older 2/3</th><th>Avg R, newest 1/3</th><th>Avg R, all</th><th>Worst drawdown</th></tr></thead><tbody id="btcmp"></tbody></table>
@@ -335,14 +341,18 @@ function hFlags(c,h,mode){
   for(let i=0;i<c.length;i++){const tc=c[i].t+sec;while(k+1<h.length&&h[k+1].t+3600<=tc)k++;out[i]=k>=0&&ok[k]}
   return out;
 }
+function tfFlags(c,cSec,h,hSec,okFn){if(!h||h.length<60)return null;const ok=okFn(h),out=new Array(c.length);let k=-1;
+  for(let i=0;i<c.length;i++){const tc=c[i].t+cSec;while(k+1<h.length&&h[k+1].t+hSec<=tc)k++;out[i]=k>=0&&ok[k]}return out}
+const ok1h=h=>{const cl=h.map(x=>x.close),e21=emaA(cl,21),e50=emaA(cl,50);return h.map((x,i)=>i>=50&&x.close>e50[i]&&e21[i]>e50[i])};
+const ok15=h=>{const cl=h.map(x=>x.close),e9=emaA(cl,9),e21=emaA(cl,21);return h.map((x,i)=>i>=25&&x.close>e21[i]&&e9[i]>e21[i])};
 function bt(c,st,o={}){
   const n=c.length,tr=[];if(n<60)return tr;
   const tg=o.tgt||'1.5',minR=o.minRisk??0.001,P=o.P||prep(c),f1=o.f1h,fb=o.fbtc,x=o.x||{},{E9,E21,E50,VW,BU,BM,VM,ATR}=P;
-  const hold=tg==='trail'||tg==='part'?72:+tg>=3?48:24,L=Math.max(2,Math.round(1440/tfMin())),cut=c[Math.floor(n*2/3)].t;
+  const hold=o.hold||(tg==='trail'||tg==='part'?72:+tg>=3?48:24),L=Math.max(2,Math.round(1440/tfMin())),cut=c[Math.floor(n*2/3)].t;
   let HH=null;if(x.hi24){HH=new Array(n);const dq=[];for(let i=0;i<n;i++){while(dq.length&&dq[0]<i-L)dq.shift();HH[i]=dq.length?c[dq[0]].high:Infinity;while(dq.length&&c[dq[dq.length-1]].high<=c[i].high)dq.pop();dq.push(i)}}
   let lastDay=-1,i=Math.max(50,x.skip30?L:0);
   while(i<n-2){
-    if((f1&&!f1[i])||(fb&&!fb[i])||(o.fbd&&!o.fbd[i])){i++;continue}
+    if((f1&&!f1[i])||(fb&&!fb[i])||(o.fbd&&!o.fbd[i])||(o.fx&&o.fx.some(a=>a&&!a[i]))){i++;continue}
     if(x.hours){const hr=new Date((c[i].t+tfMin()*60)*1000).getUTCHours();if(!((hr>=0&&hr<4)||(hr>=13&&hr<17))){i++;continue}}
     if(x.skip30&&c[i].close/c[i-L].close>1.3){i++;continue}
     const d=c[i],e50=E50[i],bu=BU[i],bm=BM[i],vm=VM[i],vw=VW[i],e9=E9[i],e21=E21[i];
@@ -355,7 +365,7 @@ function bt(c,st,o={}){
       const lvl=Math.max(E21[i-1]||0,VW[i-1]||0);
       if(c[i-1].low<=lvl*1.001&&d.close>d.open&&d.close>e9&&d.volume>vm)stop=Math.min(c[i].low,c[i-1].low,c[i-2].low)}
     if(stop===undefined){i++;continue}
-    if(x.vol3&&!(d.volume>=3*vm)){i++;continue}
+    const vmin=x.volMin||(x.vol3?3:0);if(vmin&&!(d.volume>=vmin*vm)){i++;continue}
     if(x.hi24&&st!=='C'&&!(d.close>HH[i])){i++;continue}
     const day=Math.floor(c[i].t/86400);
     if(x.first&&day===lastDay){i++;continue}
@@ -416,7 +426,7 @@ async function loadSet(){
 function xr(){return{vol3:$('bxv').checked,hi24:$('bxh').checked,first:$('bxf').checked,skip30:$('bxs').checked,hours:$('bxa').checked}}
 function xrDesc(){const x=xr(),a=[];if(x.vol3)a.push('3× volume');if(x.hi24)a.push('new 24h high');if(x.first)a.push('first of day');if(x.skip30)a.push('skip if up 30%+');if(x.hours)a.push('active hours');return a.length?a.join(', '):'none'}
 function btDesc(D){return `${D.n} coins on ${tf} candles, up to ${D.N.toLocaleString()} each (about ${(D.N*tfMin()/1440).toFixed(1)} days)`}
-function busy(b){$('btgo').disabled=b;$('btcmpgo').disabled=b;$('btqp').disabled=b}
+function busy(b){$('btgo').disabled=b;$('btcmpgo').disabled=b;$('btqp').disabled=b;$('btsp').disabled=b}
 async function runBT(){
   FEE=+$('btf').value;busy(true);
   try{const D=await loadSet();if(!D)return;
@@ -429,6 +439,29 @@ async function runBT(){
       if(!x)return `<tr><td>${NAMES[k]}</td><td>0</td><td colspan="4" class="m">No trades triggered</td></tr>`;
       return `<tr class="${k===best&&x.avg>0?'best':''}"><td>${NAMES[k]}</td><td>${x.n}</td><td>${x.win.toFixed(0)}%</td><td class="${x.avg>=0?'up':'dn'}">${sg(x.avg)}R</td><td class="${x.tot>=0?'up':'dn'}">${sg(x.tot)}R</td><td class="dn">${x.dd.toFixed(1)}R</td></tr>`}).join('');
     $('btst').textContent=`Tested ${btDesc(D)}. ${TGT[o.tgt]}, filters: ${[u1&&'1h trend',ub&&'BTC',ud&&'BTC daily uptrend'].filter(Boolean).join(' + ')||'none'}. Extra entry rules: ${xrDesc()}.`;
+  }finally{busy(false)}
+}
+async function runScalpBT(){
+  FEE=+$('btf').value;busy(true);
+  try{const syms=btSyms(),N=+$('bth').value,minR=+$('btr').value;
+    if(!syms.length){$('btst').textContent='Coin list not loaded yet, try again in a few seconds.';return}
+    const set=[];let done=0;
+    await pool(syms,3,async s=>{try{const c=await hist(s,'5m',N),h15=await hist(s,'15m',Math.ceil(N/3)+80),h1=await hist(s,'1h',Math.ceil(N/12)+80);
+      set.push({c,P:prep(c),f15:tfFlags(c,300,h15,900,ok15),f1:tfFlags(c,300,h1,3600,ok1h)})}catch(e){}
+      $('btst').textContent=`Loading ${++done} of ${syms.length} coins (5m, 15m and 1h)…`});
+    const rows=[],days=N*5/1440;let k=0;
+    for(const tg of ['1.5','2','3'])for(const hold of [12,24])for(const vm of [2,3]){
+      const tr=[];for(const x of set)tr.push(...bt(x.c,'B',{tgt:tg,minRisk:minR,x:{volMin:vm},P:x.P,hold,fx:[x.f15,x.f1]}));
+      const st=stats(tr),si=stats(tr.filter(t=>!t.oos)),so=stats(tr.filter(t=>t.oos));
+      if(st)rows.push({tg,hold,vm,...st,ia:si?si.avg:null,in:si?si.n:0,oa:so?so.avg:null,on:so?so.n:0});
+      $('btst').textContent=`Testing scalp settings ${++k} of 12…`;await tick0()}
+    rows.sort((a,b)=>(b.ia??-9)-(a.ia??-9));
+    const cR=v=>v==null?'<span class="m">–</span>':`<span class="${v>=0?'up':'dn'}">${sg(v)}R</span>`;
+    $('btscw').style.display='block';
+    $('btsc').innerHTML=rows.map(r=>`<tr class="${r.ia>0&&r.oa>0?'best':''}"><td>Target ${r.tg}R</td><td>${r.hold===12?'1 hour':'2 hours'}</td><td>${r.vm}×</td><td>${r.n}<small>${(r.n/days).toFixed(1)} a day</small></td><td>${r.win.toFixed(0)}%</td><td>${cR(r.ia)}</td><td>${cR(r.oa)}</td><td>${cR(r.avg)}</td><td class="dn">${r.dd.toFixed(1)}R</td></tr>`).join('')
+      ||'<tr><td colspan="9" class="m" style="text-align:left">No trades triggered.</td></tr>';
+    $('btscn').textContent=`${set.length} coins, about ${days.toFixed(1)} days of 5m candles, fee ${(FEE*100).toFixed(3).replace(/0+$/,'')}% per side, minimum stop ${(minR*100).toFixed(1)}%. Ranked on the older two-thirds; the newest third is the fair check. Highlighted rows made money in both.`;
+    $('btst').textContent='Scalp test finished.';
   }finally{busy(false)}
 }
 async function runCmp(){
@@ -497,7 +530,7 @@ async function showMkt(){try{MKT=await btcMarket()}catch(e){MKT=null}
   const ok=MKT.h1&&MKT.d,P=x=>'$'+Math.round(x).toLocaleString();
   el.className=ok?'mk-ok':'mk-bad';
   el.innerHTML=`<b>Market: ${ok?'OK for longs':'not OK for longs'}</b> · BTC ${P(MKT.p)} is ${MKT.d?'above':'below'} its 50-day average (${P(MKT.avg)}) and ${MKT.h1?'above':'below'} its 1-hour EMA 21.`+
-    (ok?'':` <span>Quality mode shows no long signals until both are above. In testing, long breakouts lost money in falling markets.</span>`);return MKT}
+    (ok?'':` <span>${$('scmode').value==='s'?'Scalp mode ignores this filter, but in testing long breakouts lost money in falling markets, so consider smaller size.':'Quality mode shows no long signals until both are above. In testing, long breakouts lost money in falling markets.'}</span>`);return MKT}
 async function runScan(auto){
   if($('scgo').disabled)return;
   const u=$('scu').value,min=+$('minv').value;FEE=+$('btf').value;
@@ -507,9 +540,16 @@ async function runScan(auto){
   if(!syms.length){$('scst').textContent=u==='f'?'Add some favourites first.':'Gainers list not loaded yet, try again in a few seconds.';return}
   $('scgo').disabled=true;const rows=[];let done=0;
   await Promise.all([0,1,2,3,4,5].map(async w=>{for(let k=w;k<syms.length;k+=6){const s=syms[k];
-    try{const kl=await get(`/api/v3/klines?symbol=${s}&interval=${tf}&limit=300`);const r=scan1(kl.map(toC).slice(0,-1));if(r)rows.push({s,...r,chg:tick[s]})}catch(e){}
+    try{const kl=await get(`/api/v3/klines?symbol=${s}&interval=${$('scmode').value==='s'?'5m':tf}&limit=300`);const r=scan1(kl.map(toC).slice(0,-1));if(r)rows.push({s,...r,chg:tick[s]})}catch(e){}
     $('scst').textContent=`Scanning ${++done} of ${syms.length}…`}}));
-  const Q=$('scq').checked;
+  const MODE=$('scmode').value,Q=MODE==='q',S=MODE==='s';
+  if(S){showMkt();
+    const cand=rows.filter(r=>r.st==='go'&&r.qB&&r.qV>=3&&r.entry&&r.bm<r.entry&&(r.entry-r.bm)/r.entry>=0.01);
+    let d2=0;await pool(cand,6,async r=>{try{const h15=(await get(`/api/v3/klines?symbol=${r.s}&interval=15m&limit=100`)).map(toC).slice(0,-1);
+        const okm=ok15(h15);r.m15=okm[okm.length-1];if(r.m15)r.h1=await h1Trend(r.s)}catch(e){r.m15=false}
+      $('scst').textContent=`Checking 15m and 1h for ${++d2} of ${cand.length}…`});
+    for(const r of rows){r.q=null;if(r.m15&&r.h1){const k=r.entry-r.bm;r.stop=r.bm;r.risk=k/r.entry*100;r.t15=r.entry+1.5*k;r.t2=r.entry+2*k;r.t3=r.entry+3*k;r.fee=2*FEE*r.entry/k;
+      r.q='sgo';r.note='⚡ Scalp entry';r.exitBy=Date.now()+3600e3}}}
   if(Q){await showMkt();const mk=MKT&&MKT.h1&&MKT.d;
     for(const r of rows)if((r.st==='go'||r.note==='Near breakout')&&r.entry&&r.bm<r.entry){const k=r.entry-r.bm;r.stop=r.bm;r.risk=k/r.entry*100;r.t15=r.entry+1.5*k;r.t2=r.entry+2*k;r.t3=r.entry+3*k;r.fee=2*FEE*r.entry/k}
     const cand=mk?rows.filter(r=>(r.st==='go'&&r.qB&&r.qV>=3&&r.risk>=1)||(r.note==='Near breakout'&&r.risk>=1)):[];
@@ -517,16 +557,17 @@ async function runScan(auto){
     for(const r of rows){r.q=null;if(mk&&r.h1){if(r.st==='go'){r.q='qgo';r.note='★ Quality breakout'}else{r.q='qw';r.note='Quality watch'}}}}
   const ord={go:0,pb:1,w:2,x:3,n:4};rows.sort((a,b)=>ord[a.st]-ord[b.st]||(u==='l'?(a.chg||0)-(b.chg||0):(b.chg||0)-(a.chg||0)));
   const cls={go:'t-go',pb:'t-pb',w:'t-w',x:'t-x',n:'t-n'};
-  const only=$('sconly').checked,shown=Q?rows.filter(r=>r.q):only?rows.filter(r=>r.st!=='n'&&r.note!=='Avoid'):rows;
+  const only=$('sconly').checked,shown=Q||S?rows.filter(r=>r.q):only?rows.filter(r=>r.st!=='n'&&r.note!=='Avoid'):rows;
   $('scres').innerHTML=shown.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,''),c=r.chg||0;
-    const ent=r.entry?(r.zone?`${fmt(r.zone[0])}–${fmt(r.zone[1])}`:(r.st==='w'&&!r.zone?'close above ':'')+fmt(r.entry)+(r.q==='qw'?'<small>on 3× volume</small>':'')):'–';
-    return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small>${r.stop&&(r.st==='go'||r.st==='pb')?`<button class="sm trk" data-e="${r.p}" data-x="${r.stop}">Track</button>`:''}</td>
+    const ent=r.entry?(r.zone?`${fmt(r.zone[0])}–${fmt(r.zone[1])}`:(r.st==='w'&&!r.zone?'close above ':'')+fmt(r.entry)+(r.q==='qw'?'<small>on 3× volume</small>':'')+(r.exitBy?`<small>exit by ${new Date(r.exitBy).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} if no stop/target</small>`:'')):'–';
+    return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small>${r.stop&&(r.st==='go'||r.st==='pb')?`<button class="sm trk" data-e="${r.p}" data-x="${r.stop}" data-t="${r.q==='sgo'?r.t2:''}" data-tf="${r.q==='sgo'?'5m':tf}" data-h="${r.q==='sgo'?12:48}">Track</button>`:''}</td>
     <td><span class="tag ${cls[r.st]}">${r.note}</span></td><td>${ent}</td>
     <td>${r.stop?fmt(r.stop)+'<small>'+r.risk.toFixed(1)+'% · <span class="'+(r.fee>0.25?'dn':'')+'">fees '+r.fee.toFixed(2)+'R</span></small>':'–'}</td>
     <td>${r.t2?fmt(r.t2):'–'}</td><td>${r.t3?fmt(r.t3):'–'}</td>
-    <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||`<tr><td colspan="8" class="m" style="text-align:left">${!rows.length?'No data.':Q?(MKT&&MKT.h1&&MKT.d?'No quality setups right now. That is normal: they are rare by design.':'No quality setups: the market filter is off (see above).'):'No setups right now.'}</td></tr>`;
+    <td class="${r.atr<0.8?'dn':''}">${r.atr.toFixed(2)}%</td><td>${Math.round(r.rsi)} · ${r.volx.toFixed(1)}×</td></tr>`}).join('')||`<tr><td colspan="8" class="m" style="text-align:left">${!rows.length?'No data.':S?'No scalp entries right now. They need a 5m breakout on 3× volume with the 15m and 1h charts both trending up, so they come in bursts. Leave auto-scan on.':Q?(MKT&&MKT.h1&&MKT.d?'No quality setups right now. That is normal: they are rare by design.':'No quality setups: the market filter is off (see above).'):'No setups right now.'}</td></tr>`;
   const cnt={};rows.forEach(r=>cnt[r.note]=(cnt[r.note]||0)+1);
-  if(Q)$('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()} in quality mode: ${rows.filter(r=>r.q==='qgo').length} quality breakout(s), ${rows.filter(r=>r.q==='qw').length} on watch. Tap a coin to open its chart.`;
+  if(S)$('scst').textContent=`Scanned ${rows.length} coins on 5m at ${new Date().toLocaleTimeString()} in scalp mode: ${rows.filter(r=>r.q==='sgo').length} scalp entr${rows.filter(r=>r.q==='sgo').length===1?'y':'ies'}. Tap a coin to open its chart.`;
+  else if(Q)$('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()} in quality mode: ${rows.filter(r=>r.q==='qgo').length} quality breakout(s), ${rows.filter(r=>r.q==='qw').length} on watch. Tap a coin to open its chart.`;
   else $('scst').textContent=`Scanned ${rows.length} coins on ${tf} at ${new Date().toLocaleTimeString()}${only?`, showing ${shown.length}`:''}. `+(['Breakout','Pullback','Near breakout','Pullback zone'].filter(k=>cnt[k]).map(k=>`${cnt[k]} ${k.toLowerCase()}`).join(', ')||'No long setups')+'. Tap a coin to open its chart.';
   $('scgo').disabled=false;
   if(auto)checkAlerts(rows);
@@ -535,8 +576,8 @@ let autoT=null,seeded=false,actx=null,unread=0;const seen=new Set(),baseTitle=do
 function beep(){try{if(!actx)return;const t=actx.currentTime;[0,0.25].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(0.25,t+d);g.gain.exponentialRampToValueAtTime(0.001,t+d+0.18);o.start(t+d);o.stop(t+d+0.2)})}catch(e){}}
 function checkAlerts(rows){
   const want=$('scal').value,ok={go:want.includes('g'),pb:want.includes('p')};
-  const Q=$('scq').checked;
-  const fresh=rows.filter(r=>{const w=Q?(r.q==='qgo'||(want.includes('w')&&r.q==='qw')):(ok[r.st])||(want.includes('w')&&r.note==='Near breakout');if(!w)return false;
+  const MODE=$('scmode').value,Q=MODE==='q'||MODE==='s';
+  const fresh=rows.filter(r=>{const w=Q?(r.q==='qgo'||r.q==='sgo'||(want.includes('w')&&r.q==='qw')):(ok[r.st])||(want.includes('w')&&r.note==='Near breakout');if(!w)return false;
     const k=r.s+'|'+r.note+'|'+(r.sigT||Math.floor(Date.now()/3e5));if(seen.has(k))return false;seen.add(k);return true});
   if(!seeded){seeded=true;$('scnext').textContent+=fresh.length?` Already showing ${fresh.length} signal(s) in the table; you'll be alerted to new ones.`:'';return}
   if(!fresh.length)return;
@@ -548,9 +589,9 @@ function checkAlerts(rows){
   beep();unread+=fresh.length;document.title=`(${unread}) Alert · ${baseTitle}`;
   try{if('Notification' in window&&Notification.permission==='granted')fresh.slice(0,3).forEach(r=>new Notification(`${r.s.replace(/USDT$/,'')}: ${r.note}`,{body:r.entry?`Entry ${fmt(r.entry)} · Stop ${fmt(r.stop)} · 3R ${fmt(r.t3)}`:''}))}catch(e){}
 }
-function nextMs(){const ms={'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400}[tf]*1000;return ms-(Date.now()%ms)+4000}
+function nextMs(){const ms={'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400}[$('scmode').value==='s'?'5m':tf]*1000;return ms-(Date.now()%ms)+4000}
 function schedule(){clearTimeout(autoT);if(!$('scauto').checked){$('scnext').textContent='';return}
-  const ms=nextMs();$('scnext').textContent=`Watching ${$('scu').selectedOptions[0].text.toLowerCase()} on ${tf}. Next scan at ${new Date(Date.now()+ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}. Keep this page open.`;
+  const ms=nextMs();$('scnext').textContent=`Watching ${$('scu').selectedOptions[0].text.toLowerCase()} on ${$('scmode').value==='s'?'5m (scalp mode)':tf}. Next scan at ${new Date(Date.now()+ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}. Keep this page open.`;
   autoT=setTimeout(async()=>{await runScan(true);schedule()},ms)}
 $('scauto').addEventListener('change',async()=>{
   if($('scauto').checked){
@@ -563,16 +604,16 @@ $('allist').addEventListener('click',e=>{const r=e.target.closest('.r');if(!r)re
 $('alclr').addEventListener('click',()=>{$('allist').innerHTML='';$('alerts').style.display='none';unread=0;document.title=baseTitle});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){unread=0;document.title=baseTitle}});
 $('scgo').addEventListener('click',()=>runScan(false));
-try{if(localStorage.getItem('scq')==='0')$('scq').checked=false}catch(e){}
-$('scq').addEventListener('change',()=>{try{localStorage.setItem('scq',$('scq').checked?'1':'0')}catch(e){}if($('scauto').checked){seen.clear();seeded=false}});
+try{const m=localStorage.getItem('scmode')||(localStorage.getItem('scq')==='0'?'a':'q');if(['q','s','a'].includes(m))$('scmode').value=m}catch(e){}
+$('scmode').addEventListener('change',()=>{showMkt();try{localStorage.setItem('scmode',$('scmode').value)}catch(e){}if($('scauto').checked){seen.clear();seeded=false;schedule()}});
 showMkt();setInterval(showMkt,300000);
 $('scu').addEventListener('change',()=>{if($('scu').value==='a')$('sconly').checked=true});
 $('scres').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;
-  const b=e.target.closest('.trk');if(b){$('trs').value=r.dataset.s.replace(/USDT$/,'');$('tre').value=b.dataset.e;$('trx').value=b.dataset.x;$('trt').value='';$('trmsg').textContent='Check the entry is your actual fill price, then press Track trade.';$('trades').scrollIntoView({behavior:'smooth'});return}
+  const b=e.target.closest('.trk');if(b){$('trs').value=r.dataset.s.replace(/USDT$/,'');$('tre').value=b.dataset.e;$('trx').value=b.dataset.x;$('trt').value=b.dataset.t||'';pendTr={tf:b.dataset.tf,hold:+b.dataset.h};$('trmsg').textContent='Check the entry is your actual fill price, then press Track trade.';$('trades').scrollIntoView({behavior:'smooth'});return}
   load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
 // ---------- trade tracking and exit signals ----------
 const TFS_SEC={'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400};
-let TR={open:[],closed:[]};try{TR=JSON.parse(localStorage.getItem('trades')||'')||TR}catch(e){}
+let pendTr=null,TR={open:[],closed:[]};try{TR=JSON.parse(localStorage.getItem('trades')||'')||TR}catch(e){}
 TR.open=TR.open||[];TR.closed=TR.closed||[];
 const saveTR=()=>{try{localStorage.setItem('trades',JSON.stringify(TR))}catch(e){}};
 const rOf=(t,px)=>(px-t.entry)/(t.entry-t.stop);
@@ -585,7 +626,7 @@ function renderTR(){
     return `<tr><td><b>${t.s.replace(/USDT$/,'')}</b><small>${t.tf} trade</small></td><td>${sig}</td>
       <td>${fmt(px)}<small class="${r>=0?'up':'dn'}">${pc>=0?'+':''}${pc.toFixed(2)}% · ${sg(r)}R</small></td><td>${fmt(t.entry)}</td>
       <td>${fmt(t.stop)}<small>${((t.entry-t.stop)/t.entry*100).toFixed(1)}% risk</small></td><td>${fmt(t.target)}<small>${sg(rOf(t,t.target))}R</small></td>
-      <td>${held} of 48<small>${ago(Date.now()-t.at)}</small></td>
+      <td>${held} of ${t.hold||48}<small>${ago(Date.now()-t.at)}</small></td>
       <td><button class="sm trc" data-i="${i}">Close</button></td></tr>`}).join('')||'<tr><td colspan="8" class="m" style="text-align:left">No open trades.</td></tr>';
   $('trclosed').innerHTML=TR.closed.slice().reverse().slice(0,30).map(t=>{const r=rOf(t,t.out);
     return `<tr><td><b>${t.s.replace(/USDT$/,'')}</b><small>${t.tf}</small></td><td class="${r>=0?'up':'dn'}">${sg(r)}R<small>${((t.out/t.entry-1)*100).toFixed(2)}%</small></td><td>${fmt(t.entry)}</td><td>${fmt(t.out)}</td><td>${t.why}</td><td>${new Date(t.closedAt).toLocaleDateString([], {day:'numeric',month:'short'})}</td></tr>`}).join('')||'<tr><td colspan="6" class="m" style="text-align:left">None yet.</td></tr>';
@@ -616,7 +657,7 @@ async function checkTrades(){
             if(closed)t.chk=tm+60000}
           if(t.exit||k.length<1000)break;from=t.chk}
         const held=Math.floor((Date.now()-t.at)/1000/TFS_SEC[t.tf]);
-        if(!t.exit&&held>=48)t.exit={why:'Time limit (48 candles)',px:t.last??t.entry,at:Date.now()};
+        if(!t.exit&&held>=(t.hold||48))t.exit={why:t.hold===12&&t.tf==='5m'?'Time limit (1 hour)':`Time limit (${t.hold||48} candles)`,px:t.last??t.entry,at:Date.now()};
         if(t.exit&&!t.alerted){t.alerted=true;exitAlert(t)}
         // information-only warnings
         const w=[];try{if(MKT&&!(MKT.h1&&MKT.d))w.push('BTC filter off');if(Date.now()-(t.h1chk||0)>15*60000){t.h1ok=await h1Trend(t.s);t.h1chk=Date.now()}if(t.h1ok===false)w.push('1h trend broken')}catch(e){}
@@ -634,8 +675,9 @@ $('trf').addEventListener('submit',e=>{e.preventDefault();
   if(!(tg>en)){$('trmsg').textContent='The target must be above the entry.';return}
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(x){}
   try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(x){}
-  TR.open.push({s,entry:en,stop:st,target:tg,tf,at:Date.now()});saveTR();
-  ['trs','tre','trx','trt'].forEach(id=>$(id).value='');$('trmsg').textContent=`Tracking ${s.replace(/USDT$/,'')} as a ${tf} trade.`;checkTrades()});
+  const pt=pendTr||{tf,hold:48};pendTr=null;
+  TR.open.push({s,entry:en,stop:st,target:tg,tf:pt.tf,hold:pt.hold,at:Date.now()});saveTR();
+  ['trs','tre','trx','trt'].forEach(id=>$(id).value='');$('trmsg').textContent=`Tracking ${s.replace(/USDT$/,'')} as a ${pt.tf} trade (time limit ${pt.hold} candles).`;checkTrades()});
 $('tropen').addEventListener('click',e=>{const b=e.target.closest('.trc');if(!b)return;const i=+b.dataset.i,t=TR.open[i];if(!t)return;
   const td=b.parentElement;if(td.querySelector('input'))return;
   td.innerHTML=`<input class="trout" inputmode="decimal" value="${t.exit?t.exit.px:(t.last??t.entry)}" style="width:7em"> <button class="sm trok" data-i="${i}">Save exit</button><small>Your actual exit price</small>`});
@@ -646,6 +688,7 @@ renderTR();checkTrades();setInterval(checkTrades,60000);
 $('tosc').addEventListener('click',()=>$('scan').scrollIntoView({behavior:'smooth'}));
 $('btgo').addEventListener('click',runBT);
 $('btcmpgo').addEventListener('click',runCmp);
+$('btsp').addEventListener('click',runScalpBT);
 $('btqp').addEventListener('click',()=>{$('btt').value='3';$('btr').value='0.01';['bt1h','btbtc','btbd','bxv'].forEach(id=>$(id).checked=true);['bxh','bxf','bxs','bxa'].forEach(id=>$(id).checked=false);runBT()});
 function bthd(){$('bthd').textContent=`about ${(+$('bth').value*tfMin()/1440).toFixed(1)} days on ${tf}`}
 $('bth').addEventListener('change',bthd);bthd();
