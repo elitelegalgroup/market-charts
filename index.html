@@ -38,7 +38,7 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
 </style>
 </head>
 <body>
-<header><h1>Binance top gainers</h1><button id="tosc" class="on">Scan ↓</button><button id="tobt">Backtest ↓</button><span id="upd">Loading…</span></header>
+<header><h1>Binance top gainers</h1><button id="tosc" class="on">Scan ↓</button><button id="totr">My trades ↓</button><button id="tobt">Backtest ↓</button><span id="upd">Loading…</span></header>
 <main>
 <section id="chartWrap">
   <div class="bar"><strong id="sym">—</strong><span id="px"></span><span id="chg"></span><div id="tfs"></div></div>
@@ -107,6 +107,32 @@ tr.r{cursor:pointer}tr.r:hover{background:#1f2630}tr.sel{background:#2a2410}
     <li><span class="tag t-x">Stretched</span> uptrend but too far above EMA 21 or RSI over 75, so wait for a pullback. <span class="tag t-x">Avoid</span> below VWAP and EMA 50.</li>
     <li>Breakout stops go just under VWAP / EMA 50; pullback stops under recent lows. "Moves per candle" is the average 5m range (ATR). Under about 0.8%, fees take a big share of each trade. Size each trade from the stop.</li>
   </ul>
+</section>
+<style>
+#trades{padding:20px 14px 10px;max-width:1240px}
+#trades h2{margin:0 0 6px;font-size:22px;color:var(--acc)}
+#trades .filters{position:static;background:none;border:0;padding:10px 0;flex-wrap:wrap}
+#trades input{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:16px;width:9em}
+#trades td,#trades th{text-align:right;vertical-align:top}#trades td:first-child,#trades th:first-child,#trades td:nth-child(2),#trades th:nth-child(2){text-align:left}
+#trades small{color:var(--mute);display:block;font-size:12px}
+.t-exit{background:#5a1d1d;color:#ffb4ad}.t-tp{background:#123d2f;color:#3fd8a8}.t-hold{background:#21262d;color:#c9d1d9}.t-warn{background:#3d3110;color:#f0b90b}
+.sm{min-height:30px;padding:3px 9px;font-size:12px}
+</style>
+<section id="trades">
+  <h2>My trades: exit signals</h2>
+  <p class="m" style="margin:0">Track a trade you've entered and the page tells you when to get out, using the exit rules that tested best: <b>stop</b> at the middle Bollinger Band from the signal, <b>target 3R</b>, and a <b>time limit of 48 candles</b> on the trade's timeframe (8 days on 4h). It checks every minute while the page is open, and catches up on anything it missed when you reopen it. Tap <b>Track</b> on a scan result to fill this in, then change the entry to your actual fill price.</p>
+  <form id="trf" class="filters">
+    <input id="trs" placeholder="Coin, e.g. SOL" autocapitalize="characters" autocomplete="off">
+    <input id="tre" placeholder="Entry price" inputmode="decimal">
+    <input id="trx" placeholder="Stop price" inputmode="decimal">
+    <input id="trt" placeholder="Target (blank = 3R)" inputmode="decimal">
+    <button class="on">Track trade</button><span id="trmsg" class="m"></span>
+  </form>
+  <table class="stack"><thead><tr><th>Coin</th><th>Exit signal</th><th>Now</th><th>Entry</th><th>Stop</th><th>Target</th><th>Held</th><th></th></tr></thead><tbody id="tropen"></tbody></table>
+  <h3 style="margin:18px 0 4px;font-size:17px">Closed trades</h3>
+  <p id="trsum" class="m" style="margin:0 0 6px"></p>
+  <table class="stack"><thead><tr><th>Coin</th><th>Result</th><th>Entry</th><th>Exit</th><th>Why</th><th>Closed</th></tr></thead><tbody id="trclosed"></tbody></table>
+  <p class="m" style="font-size:13px">Exit signals use 1-minute candles, so a quick spike through your stop or target counts even if price came back. Warnings (BTC turning down, the coin's 1-hour trend breaking) are information only: they weren't part of the tested exit rules. Trades are saved in this browser only.</p>
 </section>
 <section id="backtest">
   <h2>Backtest</h2>
@@ -494,7 +520,7 @@ async function runScan(auto){
   const only=$('sconly').checked,shown=Q?rows.filter(r=>r.q):only?rows.filter(r=>r.st!=='n'&&r.note!=='Avoid'):rows;
   $('scres').innerHTML=shown.map(r=>{const s=String(r.s).replace(/[^A-Z0-9]/g,''),c=r.chg||0;
     const ent=r.entry?(r.zone?`${fmt(r.zone[0])}–${fmt(r.zone[1])}`:(r.st==='w'&&!r.zone?'close above ':'')+fmt(r.entry)+(r.q==='qw'?'<small>on 3× volume</small>':'')):'–';
-    return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small></td>
+    return `<tr class="r" data-s="${s}"><td><b>${s.replace(/USDT$/,'')}</b><small class="${c>=0?'up':'dn'}">${c>=0?'+':''}${c.toFixed(1)}% · ${fmt(r.p)}</small>${r.stop&&(r.st==='go'||r.st==='pb')?`<button class="sm trk" data-e="${r.p}" data-x="${r.stop}">Track</button>`:''}</td>
     <td><span class="tag ${cls[r.st]}">${r.note}</span></td><td>${ent}</td>
     <td>${r.stop?fmt(r.stop)+'<small>'+r.risk.toFixed(1)+'% · <span class="'+(r.fee>0.25?'dn':'')+'">fees '+r.fee.toFixed(2)+'R</span></small>':'–'}</td>
     <td>${r.t2?fmt(r.t2):'–'}</td><td>${r.t3?fmt(r.t3):'–'}</td>
@@ -541,7 +567,82 @@ try{if(localStorage.getItem('scq')==='0')$('scq').checked=false}catch(e){}
 $('scq').addEventListener('change',()=>{try{localStorage.setItem('scq',$('scq').checked?'1':'0')}catch(e){}if($('scauto').checked){seen.clear();seeded=false}});
 showMkt();setInterval(showMkt,300000);
 $('scu').addEventListener('change',()=>{if($('scu').value==='a')$('sconly').checked=true});
-$('scres').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
+$('scres').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(!r)return;
+  const b=e.target.closest('.trk');if(b){$('trs').value=r.dataset.s.replace(/USDT$/,'');$('tre').value=b.dataset.e;$('trx').value=b.dataset.x;$('trt').value='';$('trmsg').textContent='Check the entry is your actual fill price, then press Track trade.';$('trades').scrollIntoView({behavior:'smooth'});return}
+  load(r.dataset.s);scrollTo({top:0,behavior:'smooth'})});
+// ---------- trade tracking and exit signals ----------
+const TFS_SEC={'1m':60,'3m':180,'5m':300,'15m':900,'1h':3600,'4h':14400};
+let TR={open:[],closed:[]};try{TR=JSON.parse(localStorage.getItem('trades')||'')||TR}catch(e){}
+TR.open=TR.open||[];TR.closed=TR.closed||[];
+const saveTR=()=>{try{localStorage.setItem('trades',JSON.stringify(TR))}catch(e){}};
+const rOf=(t,px)=>(px-t.entry)/(t.entry-t.stop);
+function ago(ms){const m=Math.floor(ms/6e4);return m<60?m+'m':m<1440?Math.floor(m/60)+'h '+(m%60)+'m':Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h'}
+function renderTR(){
+  $('tropen').innerHTML=TR.open.map((t,i)=>{
+    const px=t.last??t.entry,r=rOf(t,px),pc=(px/t.entry-1)*100,held=Math.floor((Date.now()-t.at)/1000/TFS_SEC[t.tf]);
+    const sig=t.exit?`<span class="tag ${t.exit.why==='Target hit'?'t-tp':'t-exit'}">EXIT: ${t.exit.why}</span><small>at ${fmt(t.exit.px)}, ${new Date(t.exit.at).toLocaleString([], {day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</small>`
+      :`<span class="tag t-hold">Hold</span>`+(t.warn?`<small><span class="tag t-warn">${t.warn}</span></small>`:'');
+    return `<tr><td><b>${t.s.replace(/USDT$/,'')}</b><small>${t.tf} trade</small></td><td>${sig}</td>
+      <td>${fmt(px)}<small class="${r>=0?'up':'dn'}">${pc>=0?'+':''}${pc.toFixed(2)}% · ${sg(r)}R</small></td><td>${fmt(t.entry)}</td>
+      <td>${fmt(t.stop)}<small>${((t.entry-t.stop)/t.entry*100).toFixed(1)}% risk</small></td><td>${fmt(t.target)}<small>${sg(rOf(t,t.target))}R</small></td>
+      <td>${held} of 48<small>${ago(Date.now()-t.at)}</small></td>
+      <td><button class="sm trc" data-i="${i}">Close</button></td></tr>`}).join('')||'<tr><td colspan="8" class="m" style="text-align:left">No open trades.</td></tr>';
+  $('trclosed').innerHTML=TR.closed.slice().reverse().slice(0,30).map(t=>{const r=rOf(t,t.out);
+    return `<tr><td><b>${t.s.replace(/USDT$/,'')}</b><small>${t.tf}</small></td><td class="${r>=0?'up':'dn'}">${sg(r)}R<small>${((t.out/t.entry-1)*100).toFixed(2)}%</small></td><td>${fmt(t.entry)}</td><td>${fmt(t.out)}</td><td>${t.why}</td><td>${new Date(t.closedAt).toLocaleDateString([], {day:'numeric',month:'short'})}</td></tr>`}).join('')||'<tr><td colspan="6" class="m" style="text-align:left">None yet.</td></tr>';
+  const rs=TR.closed.map(t=>rOf(t,t.out)),n=rs.length;
+  $('trsum').textContent=n?`${n} closed trade${n>1?'s':''} · win rate ${(rs.filter(x=>x>0).length/n*100).toFixed(0)}% · average ${sg(rs.reduce((a,b)=>a+b,0)/n)}R · total ${sg(rs.reduce((a,b)=>a+b,0))}R (before fees)`:'';
+}
+function exitAlert(t){
+  try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}beep();
+  $('alerts').style.display='block';
+  $('allist').insertAdjacentHTML('afterbegin',`<div class="r" data-s="${t.s}" style="padding:6px 0;border-top:1px solid #21262d;cursor:pointer"><span class="m">${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span> <b>${t.s.replace(/USDT$/,'')}</b> <span class="tag ${t.exit.why==='Target hit'?'t-tp':'t-exit'}">EXIT: ${t.exit.why}</span> at ${fmt(t.exit.px)} (${sg(rOf(t,t.exit.px))}R)</div>`);
+  unread++;document.title=`(${unread}) Alert · ${baseTitle}`;
+  try{if('Notification' in window&&Notification.permission==='granted')new Notification(`EXIT ${t.s.replace(/USDT$/,'')}: ${t.exit.why}`,{body:`At ${fmt(t.exit.px)} (${sg(rOf(t,t.exit.px))}R)`})}catch(e){}
+}
+let trBusy=false;
+async function checkTrades(){
+  if(trBusy||!TR.open.length){renderTR();return}trBusy=true;
+  try{
+    for(const t of TR.open){
+      if(!t.exit){
+        let from=t.chk||t.at,guard=0;
+        while(from<Date.now()-60000&&guard++<25){
+          let k;try{k=await get(`/api/v3/klines?symbol=${t.s}&interval=1m&startTime=${from}&limit=1000`)}catch(e){break}
+          if(!k.length)break;
+          for(const a of k){const tm=a[0],hi=+a[2],lo=+a[3],cl=+a[4],closed=tm+60000<=Date.now();
+            t.last=cl;
+            if(lo<=t.stop){t.exit={why:'Stop hit',px:Math.min(t.stop,+a[1]),at:tm};break}
+            if(hi>=t.target){t.exit={why:'Target hit',px:Math.max(t.target,+a[1]),at:tm};break}
+            if(closed)t.chk=tm+60000}
+          if(t.exit||k.length<1000)break;from=t.chk}
+        const held=Math.floor((Date.now()-t.at)/1000/TFS_SEC[t.tf]);
+        if(!t.exit&&held>=48)t.exit={why:'Time limit (48 candles)',px:t.last??t.entry,at:Date.now()};
+        if(t.exit&&!t.alerted){t.alerted=true;exitAlert(t)}
+        // information-only warnings
+        const w=[];try{if(MKT&&!(MKT.h1&&MKT.d))w.push('BTC filter off');if(Date.now()-(t.h1chk||0)>15*60000){t.h1ok=await h1Trend(t.s);t.h1chk=Date.now()}if(t.h1ok===false)w.push('1h trend broken')}catch(e){}
+        t.warn=w.join(' · ');
+      }else{try{const k=await get(`/api/v3/ticker/price?symbol=${t.s}`);t.last=+k.price}catch(e){}}
+    }
+    saveTR();
+  }finally{trBusy=false;renderTR()}
+}
+$('trf').addEventListener('submit',e=>{e.preventDefault();
+  let s=$('trs').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!s){$('trmsg').textContent='Enter a coin.';return}if(!s.endsWith('USDT'))s+='USDT';
+  const en=+$('tre').value,st=+$('trx').value;let tg=$('trt').value.trim()?+$('trt').value:en+3*(en-st);
+  if(Object.keys(all).length&&!all[s]){$('trmsg').textContent=s.replace(/USDT$/,'')+' has no USDT pair on Binance.';return}
+  if(!(en>0&&st>0&&st<en)){$('trmsg').textContent='The stop must be below the entry (long trades only).';return}
+  if(!(tg>en)){$('trmsg').textContent='The target must be above the entry.';return}
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(x){}
+  try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(x){}
+  TR.open.push({s,entry:en,stop:st,target:tg,tf,at:Date.now()});saveTR();
+  ['trs','tre','trx','trt'].forEach(id=>$(id).value='');$('trmsg').textContent=`Tracking ${s.replace(/USDT$/,'')} as a ${tf} trade.`;checkTrades()});
+$('tropen').addEventListener('click',e=>{const b=e.target.closest('.trc');if(!b)return;const i=+b.dataset.i,t=TR.open[i];if(!t)return;
+  const td=b.parentElement;if(td.querySelector('input'))return;
+  td.innerHTML=`<input class="trout" inputmode="decimal" value="${t.exit?t.exit.px:(t.last??t.entry)}" style="width:7em"> <button class="sm trok" data-i="${i}">Save exit</button><small>Your actual exit price</small>`});
+$('tropen').addEventListener('click',e=>{const b=e.target.closest('.trok');if(!b)return;const i=+b.dataset.i,t=TR.open[i],px=+b.parentElement.querySelector('.trout').value;if(!t||!(px>0))return;
+  TR.open.splice(i,1);TR.closed.push({...t,out:px,why:t.exit?t.exit.why:'Closed early',closedAt:Date.now()});saveTR();renderTR()});
+$('totr').addEventListener('click',()=>$('trades').scrollIntoView({behavior:'smooth'}));
+renderTR();checkTrades();setInterval(checkTrades,60000);
 $('tosc').addEventListener('click',()=>$('scan').scrollIntoView({behavior:'smooth'}));
 $('btgo').addEventListener('click',runBT);
 $('btcmpgo').addEventListener('click',runCmp);
