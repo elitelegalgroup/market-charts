@@ -74,7 +74,7 @@ const send = (env, chat, text) => tg(env, 'sendMessage', { chat_id: chat, text, 
 const fmt = p => { p = +p; const d = p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : p >= 0.01 ? 6 : 8; return p.toFixed(d); };
 const sym = s => { s = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s && !s.endsWith('USDT') ? s + 'USDT' : s; };
 const clock = ms => new Date(ms).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' });
-const HELP = 'Commands:\n/track COIN ENTRY [STOP] [TARGET]: watch a trade and alert you at the stop, target or after 1 hour. If you leave out STOP, the last signal\'s stop is used.\n/trades: your tracked trades\n/close COIN: stop tracking\n/all on|off: Breakout and Pullback alerts on the top gainers\n/status: scanner status\n/stop: unsubscribe';
+const HELP = 'Commands:\n/track COIN ENTRY [STOP] [TARGET]: watch a trade and alert you at the stop, target or after 1 hour. If you leave out STOP, the last signal\'s stop is used.\n/trades: your tracked trades\n/close COIN: stop tracking\n/all on|off: Breakout and Pullback alerts on the top gainers\n/report [days]: paper-trading results (every alert is traded on paper automatically; daily report at 8pm)\n/status: scanner status\n/stop: unsubscribe';
 
 async function handleUpdates(env, st) {
   const r = await tg(env, 'getUpdates', { offset: (st.upd || 0) + 1, timeout: 0, allowed_updates: ['message'] });
@@ -86,7 +86,7 @@ async function handleUpdates(env, st) {
     const id = String(msg.chat.id), parts = (msg.text || '').trim().split(/\s+/), cmd = (parts[0] || '').toLowerCase().replace(/@.*/, '');
     if (cmd === '/start') {
       if (!st.chats.includes(id)) st.chats.push(id);
-      await send(env, id, `Subscribed. You'll get:\n• ⚡ Scalp entries (1h → 15m → 5m), checked every minute on the ${PER_GROUP * GROUPS} most active coins\n• 🟢🔵 Breakouts and Pullbacks on the top gainers (All setups; /all off to stop)\n• ★ 4h quality breakouts\nEach alert gives the entry, stop loss and take-profit.\n\n${HELP}\n\nAlerts are analysis, not financial advice.`);
+      await send(env, id, `Subscribed. You'll get:\n• ⚡ Scalp entries (1h → 15m → 5m), checked every minute on the ${PER_GROUP * GROUPS} most active coins\n• 🟢🔵 Breakouts and Pullbacks on the top gainers (All setups; /all off to stop)\n• ★ 4h quality breakouts\n• 📊 A daily 8pm report of how all alerts would have done (paper trading)\nEach alert gives the entry, stop loss and take-profit.\n\n${HELP}\n\nAlerts are analysis, not financial advice.`);
     } else if (cmd === '/stop') { st.chats = st.chats.filter(c => c !== id); await send(env, id, 'Unsubscribed. Send /start to subscribe again.'); }
     else if (cmd === '/status') {
       await send(env, id, `Scanner running. Last scan ${st.lastScan ? clock(st.lastScan) : 'not yet'}${st.health ? ` (${st.health.ok}/${st.health.of} coins loaded)` : ''} · watching ${(st.coins && st.coins.list || DEFAULT_COINS).length} active coins + ${((st.coins && st.coins.gainers) || []).slice(0, 26).length} top gainers · all-setups alerts ${(st.allOff || []).includes(id) ? 'off' : 'on'} · ${st.chats.length} subscriber(s) · ${(st.trades[id] || []).length} tracked trade(s).`);
@@ -108,6 +108,9 @@ async function handleUpdates(env, st) {
       const s = sym(parts[1]); const before = (st.trades[id] || []).length;
       st.trades[id] = (st.trades[id] || []).filter(x => x.s !== s);
       await send(env, id, before > st.trades[id].length ? `Stopped tracking ${s.replace(/USDT$/, '')}.` : `No tracked trade for ${s.replace(/USDT$/, '') || 'that coin'}.`);
+    } else if (cmd === '/report') {
+      const days = Math.min(30, Math.max(1, +parts[1] || 1));
+      await send(env, id, reportText(st, Date.now() - days * 864e5, `Paper-trading report (last ${days} day${days > 1 ? 's' : ''})`));
     } else if (cmd === '/all') {
       const on = (parts[1] || '').toLowerCase() !== 'off'; st.allOff = (st.allOff || []).filter(c => c !== id); if (!on) st.allOff.push(id);
       await send(env, id, on ? 'All-setups alerts (Breakout and Pullback on the top gainers) are ON.' : 'All-setups alerts are OFF. You still get scalp and 4h alerts. Send /all on to turn them back on.');
@@ -165,6 +168,7 @@ async function scan(env, st, group) {
   for (const f of out) {
     const key = `${f.s}|${f.t}`; if (st.sent[key]) continue; st.sent[key] = Date.now(); changed = true;
     st.lastSig = st.lastSig || {}; st.lastSig[f.s] = { stop: f.stop, target: f.target, at: Date.now() };
+    paperOpen(st, f, 'Scalp', f.target, HOLD_MS);
     const c = f.s.replace(/USDT$/, '');
     const text = `⚡ Scalp entry: ${c}/USDT (5m)\nEntry ≈ ${fmt(f.entry)}\nStop loss ${fmt(f.stop)} (${f.riskPct.toFixed(1)}% risk)\nTake profit (2R) ${fmt(f.target)}\nExit by ${clock(Date.now() + HOLD_MS)} if neither is hit\nVolume ${f.volx.toFixed(1)}× · RSI ${Math.round(f.rsi)} · 1h and 15m trending up\n(Levels from MEXC prices, usually within 0.1% of Binance. Check the Binance price before entering.)\n\nTook it? Send: /track ${c} YOUR_ENTRY\nCheck the chart: ${PAGE}`;
     for (const chat of st.chats) await send(env, chat, text);
@@ -173,6 +177,60 @@ async function scan(env, st, group) {
   st.lastScan = Date.now();
   return changed;
 }
+
+// ---------- Paper trading ----------
+// Every alert is "taken" on paper at the alert's entry with its stop and 2R target, Binance's 0.1% fee each way.
+// Exits: stop, target, or time limit (Scalp 1 hour, Breakout/Pullback 2 hours). Checked on 1-minute candles.
+const FEE = 0.001, PAPER_MAX_CHECKS = 10, PAPER_MAX_OPEN = 40;
+function paperOpen(st, f, type, target, holdMs) {
+  st.paper = st.paper || []; if (st.paper.length >= PAPER_MAX_OPEN) return;
+  st.paper.push({ s: f.s, type, entry: f.entry, stop: f.stop, target, at: Date.now(), chk: (f.t + 300) * 1000, hold: holdMs });
+}
+function paperResult(t, px, why) {
+  const risk = t.entry - t.stop, r = (px - t.entry) / risk - (t.entry + px) * FEE / risk, pct = (px / t.entry - 1) * 100 - 2 * FEE * 100;
+  return { s: t.s, type: t.type, entry: t.entry, exit: px, r, pct, why, openedAt: t.at, closedAt: Date.now() };
+}
+async function checkPaper(env, st) {
+  const open = st.paper || []; if (!open.length) return false;
+  open.sort((a, b) => a.chk - b.chk);
+  const keep = [], log = st.paperLog = st.paperLog || [];
+  let n = 0;
+  for (const t of open) {
+    if (n >= PAPER_MAX_CHECKS) { keep.push(t); continue; }
+    n++; let done = null;
+    try {
+      const k = await get(`/api/v3/klines?symbol=${t.s}&interval=1m&startTime=${t.chk}&limit=500`);
+      for (const a of k) {
+        const tm = a[0], o = +a[1], hi = +a[2], lo = +a[3], cl = +a[4];
+        if (tm + 60000 > Date.now()) break; // only closed minutes
+        if (tm >= t.at + t.hold) { done = paperResult(t, o, 'time'); break; }
+        if (lo <= t.stop) { done = paperResult(t, Math.min(t.stop, o), 'stop'); break; }
+        if (hi >= t.target) { done = paperResult(t, Math.max(t.target, o), 'target'); break; }
+        t.chk = tm + 60000; t.last = cl;
+      }
+    } catch (e) {}
+    if (done) log.push(done); else keep.push(t);
+  }
+  st.paper = keep; if (log.length > 600) st.paperLog = log.slice(-600);
+  return true;
+}
+function summarize(list) {
+  if (!list.length) return null;
+  const w = list.filter(x => x.r > 0).length, R = list.reduce((a, x) => a + x.r, 0), P = list.reduce((a, x) => a + x.pct, 0);
+  return { n: list.length, win: w / list.length * 100, avg: R / list.length, tot: R, pct: P };
+}
+const sgn = x => (x >= 0 ? '+' : '') + x.toFixed(2);
+function reportText(st, sinceMs, title) {
+  const all = (st.paperLog || []).filter(x => x.closedAt >= sinceMs);
+  const line = (name, l) => { const x = summarize(l); return x ? `${name}: ${x.n} trades · ${x.win.toFixed(0)}% wins · avg ${sgn(x.avg)}R · total ${sgn(x.tot)}R (${sgn(x.pct)}% if 1 unit each)` : `${name}: no closed trades`; };
+  const types = ['Scalp', 'Breakout', 'Pullback'];
+  const ever = st.paperLog || [];
+  return `📊 ${title}\n` + line('All signals', all) + '\n' + types.map(t => line(t, all.filter(x => x.type === t))).join('\n')
+    + `\n\nOpen paper trades: ${(st.paper || []).length}`
+    + `\nSince paper trading started (${ever.length ? new Date(ever[0].openedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' }) : 'today'}): ` + (summarize(ever) ? `${summarize(ever).n} trades, avg ${sgn(summarize(ever).avg)}R, total ${sgn(summarize(ever).tot)}R` : 'no closed trades yet')
+    + '\n\nPaper trades: each alert taken at its entry with its stop and 2R target, Binance 0.1% fee each way. R = profit measured in units of risk. Not real money.';
+}
+function sydneyHM(ms) { const p = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)); return { h: +p.find(x => x.type === 'hour').value, m: +p.find(x => x.type === 'minute').value }; }
 
 async function scanGainers(env, st, half) {
   const g = (st.coins && st.coins.gainers) || []; if (!g.length) return false;
@@ -184,6 +242,7 @@ async function scanGainers(env, st, half) {
   for (const f of found) {
     const key = `G|${f.s}|${f.type}|${f.t}`; if (st.sent[key]) continue; st.sent[key] = Date.now();
     st.lastSig = st.lastSig || {}; st.lastSig[f.s] = { stop: f.stop, target: f.t2, at: Date.now() };
+    paperOpen(st, f, f.type, f.t2, 2 * HOLD_MS);
     const c = f.s.replace(/USDT$/, '');
     const text = `${f.type === 'Breakout' ? '🟢' : '🔵'} ${f.type} (All setups): ${c}/USDT (5m, top gainer)\nEntry ≈ ${fmt(f.entry)}\nStop loss ${fmt(f.stop)} (${f.riskPct.toFixed(1)}% risk)\nTarget 2R ${fmt(f.t2)} · 3R ${fmt(f.t3)}\nVolume ${f.volx.toFixed(1)}× · RSI ${Math.round(f.rsi)}\n(MEXC prices, check Binance before entering. /all off to stop these.)\n\nTook it? Send: /track ${c} YOUR_ENTRY`;
     for (const chat of subs) await send(env, chat, text);
@@ -202,6 +261,13 @@ async function run(env) {
   st.coins = coinsRaw ? JSON.parse(coinsRaw) : null;
   let changed = await handleUpdates(env, st);
   if (Object.values(st.trades).some(l => l.length)) changed = (await checkTrades(env, st)) || changed;
+  await checkPaper(env, st);
+  const hm = sydneyHM(Date.now()), today = new Date().toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney' });
+  if (hm.h === 20 && st.reportDay !== today) {
+    st.reportDay = today;
+    const text = reportText(st, Date.now() - 864e5, 'Daily paper-trading report (last 24 hours)');
+    for (const chat of st.chats) await send(env, chat, text);
+  }
   const m5 = Math.floor(Date.now() / 60000) % 5;
   if (m5 < GROUPS) changed = (await scan(env, st, m5)) || changed;
   else changed = (await scanGainers(env, st, m5 - GROUPS)) || changed;
