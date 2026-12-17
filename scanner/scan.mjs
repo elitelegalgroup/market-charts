@@ -20,7 +20,7 @@ const WORKER_URL = (process.env.WORKER_URL || '').replace(/\/$/, '');
 import crypto from 'node:crypto';
 const workerKey = () => crypto.createHash('sha256').update(TOKEN).digest('hex');
 async function workerSubscribers() { const r = await fetch(WORKER_URL + '/subscribers', { headers: { 'x-key': workerKey() } }); if (!r.ok) throw new Error('worker HTTP ' + r.status); return (await r.json()).map(String); }
-async function workerCoins(list) { const r = await fetch(WORKER_URL + '/coins', { method: 'POST', headers: { 'x-key': workerKey(), 'content-type': 'application/json' }, body: JSON.stringify(list) }); console.log('Sent', list.length, 'active coins to worker:', r.status); }
+async function workerCoins(list) { const r = await fetch(WORKER_URL + '/coins', { method: 'POST', headers: { 'x-key': workerKey(), 'content-type': 'application/json' }, body: JSON.stringify(list) }); console.log('Sent coins to worker:', r.status, await r.text()); }
 const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com', 'https://api2.binance.com', 'https://api3.binance.com'];
 const TF_SEC = { '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
 
@@ -130,7 +130,8 @@ async function main() {
   state.lastScan = Date.now(); state.lastCount = coins.length;
   if (WORKER_URL && TOKEN) {
     const active = coins.filter(x => +x.quoteVolume >= 2e6).sort((a, b) => (+b.highPrice / +b.lowPrice) - (+a.highPrice / +a.lowPrice)).slice(0, 70).map(x => x.symbol); // the worker keeps the first 42 that MEXC lists
-    try { await workerCoins(active); } catch (e) { console.log('Could not send coins to worker:', e.message); }
+    const gainers = coins.filter(x => +x.quoteVolume >= 1e6).sort((a, b) => +b.priceChangePercent - +a.priceChangePercent).slice(0, 40).map(x => x.symbol);
+    try { await workerCoins({ active, gainers }); } catch (e) { console.log('Could not send coins to worker:', e.message); }
   }
   console.log(`Market ok=${ok} BTC=${M.p} avg50d=${M.avg.toFixed(0)}; scanning ${coins.length} coins on ${TF}`);
 

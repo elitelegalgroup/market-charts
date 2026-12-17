@@ -42,6 +42,29 @@ function breakout(c) {
   const entry = d.close, risk = entry - m; if (!(risk > 0) || risk / entry < 0.01) return null;
   return { t: d.t, entry, stop: m, riskPct: risk / entry * 100, target: entry + 2 * risk, volx, rsi };
 }
+// "All setups" (chart page): Breakout = close > upper band, > EMA 50, volume > 1.5x, in an uptrend
+// (above EMA 50 and VWAP, EMA 9 > EMA 21), not stretched; stop just under min(VWAP, EMA 50).
+// Pullback = uptrend, previous low touched EMA 21 / VWAP, green close above EMA 9 on above-average volume;
+// stop under the last 3 lows. Only the last closed candle counts.
+function setups(c) {
+  const n = c.length, i = n - 1; if (n < 60) return null;
+  const cl = c.map(d => d.close), vol = c.map(d => d.volume), E9 = ema(cl, 9), E21 = ema(cl, 21), E50 = ema(cl, 50);
+  const m = avg(cl, i - 19, i); let sd = 0; for (let j = i - 19; j <= i; j++) sd += (cl[j] - m) ** 2; sd = Math.sqrt(sd / 20);
+  const vwapAt = k => { const day = Math.floor(c[k].t / 86400); let pv = 0, vv = 0; for (let j = k; j >= 0 && Math.floor(c[j].t / 86400) === day; j--) { pv += (c[j].high + c[j].low + c[j].close) / 3 * c[j].volume; vv += c[j].volume; } return vv ? pv / vv : undefined; };
+  const vw = vwapAt(i), vwp = vwapAt(i - 1), d = c[i], vm = avg(vol, i - 19, i);
+  if (vw === undefined) return null;
+  let atr = 0; for (let j = i - 13; j <= i; j++) atr += Math.max(c[j].high - c[j].low, Math.abs(c[j].high - c[j - 1].close), Math.abs(c[j].low - c[j - 1].close)); atr /= 14;
+  let g = 0, l = 0; for (let j = 1; j < n; j++) { const ch = cl[j] - cl[j - 1], u = Math.max(ch, 0), w = Math.max(-ch, 0); if (j <= 14) { g += u; l += w; if (j === 14) { g /= 14; l /= 14; } } else { g = (g * 13 + u) / 14; l = (l * 13 + w) / 14; } }
+  const rsi = l ? 100 - 100 / (1 + g / l) : 100, p = d.close;
+  const up = p > E50[i] && p > vw && E9[i] > E21[i];
+  if (!up || p - E21[i] > 2.5 * atr || rsi > 78) return null;
+  let type = null, stop;
+  if (p > m + 2 * sd && d.volume > 1.5 * vm) { type = 'Breakout'; stop = Math.min(vw, E50[i]) - 0.1 * atr; }
+  else { const lvl = Math.max(E21[i - 1] || 0, vwp || 0); if (c[i - 1].low <= lvl * 1.001 && d.close > d.open && d.close > E9[i] && d.volume > vm) { type = 'Pullback'; stop = Math.min(c[i].low, c[i - 1].low, c[i - 2].low) - 0.1 * atr; } }
+  if (!type || !(stop < p)) return null;
+  const r = p - stop;
+  return { type, t: d.t, entry: p, stop, riskPct: r / p * 100, t2: p + 2 * r, t3: p + 3 * r, volx: d.volume / vm, rsi };
+}
 const trendUp1h = h => { const cl = h.map(d => d.close), e21 = ema(cl, 21), e50 = ema(cl, 50), i = cl.length - 1; return cl[i] > e50[i] && e21[i] > e50[i]; };
 const momentum15 = h => { const cl = h.map(d => d.close), e9 = ema(cl, 9), e21 = ema(cl, 21), i = cl.length - 1; return cl[i] > e21[i] && e9[i] > e21[i]; };
 
@@ -51,7 +74,7 @@ const send = (env, chat, text) => tg(env, 'sendMessage', { chat_id: chat, text, 
 const fmt = p => { p = +p; const d = p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : p >= 0.01 ? 6 : 8; return p.toFixed(d); };
 const sym = s => { s = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s && !s.endsWith('USDT') ? s + 'USDT' : s; };
 const clock = ms => new Date(ms).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' });
-const HELP = 'Commands:\n/track COIN ENTRY [STOP] [TARGET]: watch a trade and alert you at the stop, target or after 1 hour. If you leave out STOP, the last signal\'s stop is used.\n/trades: your tracked trades\n/close COIN: stop tracking\n/status: scanner status\n/stop: unsubscribe';
+const HELP = 'Commands:\n/track COIN ENTRY [STOP] [TARGET]: watch a trade and alert you at the stop, target or after 1 hour. If you leave out STOP, the last signal\'s stop is used.\n/trades: your tracked trades\n/close COIN: stop tracking\n/all on|off: Breakout and Pullback alerts on the top gainers\n/status: scanner status\n/stop: unsubscribe';
 
 async function handleUpdates(env, st) {
   const r = await tg(env, 'getUpdates', { offset: (st.upd || 0) + 1, timeout: 0, allowed_updates: ['message'] });
@@ -63,10 +86,10 @@ async function handleUpdates(env, st) {
     const id = String(msg.chat.id), parts = (msg.text || '').trim().split(/\s+/), cmd = (parts[0] || '').toLowerCase().replace(/@.*/, '');
     if (cmd === '/start') {
       if (!st.chats.includes(id)) st.chats.push(id);
-      await send(env, id, `Subscribed. You'll get:\n• ⚡ Scalp entries (1h → 15m → 5m), checked every minute on the ${PER_GROUP * GROUPS} most active coins\n• ★ 4h quality breakouts\nEach alert gives the entry, stop loss and take-profit.\n\n${HELP}\n\nAlerts are analysis, not financial advice.`);
+      await send(env, id, `Subscribed. You'll get:\n• ⚡ Scalp entries (1h → 15m → 5m), checked every minute on the ${PER_GROUP * GROUPS} most active coins\n• 🟢🔵 Breakouts and Pullbacks on the top gainers (All setups; /all off to stop)\n• ★ 4h quality breakouts\nEach alert gives the entry, stop loss and take-profit.\n\n${HELP}\n\nAlerts are analysis, not financial advice.`);
     } else if (cmd === '/stop') { st.chats = st.chats.filter(c => c !== id); await send(env, id, 'Unsubscribed. Send /start to subscribe again.'); }
     else if (cmd === '/status') {
-      await send(env, id, `Scanner running. Last scan ${st.lastScan ? clock(st.lastScan) : 'not yet'}${st.health ? ` (${st.health.ok}/${st.health.of} coins loaded)` : ''} · watching ${(st.coins && st.coins.list || DEFAULT_COINS).length} coins · ${st.chats.length} subscriber(s) · ${(st.trades[id] || []).length} tracked trade(s).`);
+      await send(env, id, `Scanner running. Last scan ${st.lastScan ? clock(st.lastScan) : 'not yet'}${st.health ? ` (${st.health.ok}/${st.health.of} coins loaded)` : ''} · watching ${(st.coins && st.coins.list || DEFAULT_COINS).length} active coins + ${((st.coins && st.coins.gainers) || []).slice(0, 26).length} top gainers · all-setups alerts ${(st.allOff || []).includes(id) ? 'off' : 'on'} · ${st.chats.length} subscriber(s) · ${(st.trades[id] || []).length} tracked trade(s).`);
     } else if (cmd === '/track') {
       const s = sym(parts[1]), en = +parts[2]; let sp = +parts[3], tp = +parts[4];
       const last = st.lastSig && st.lastSig[s];
@@ -85,6 +108,9 @@ async function handleUpdates(env, st) {
       const s = sym(parts[1]); const before = (st.trades[id] || []).length;
       st.trades[id] = (st.trades[id] || []).filter(x => x.s !== s);
       await send(env, id, before > st.trades[id].length ? `Stopped tracking ${s.replace(/USDT$/, '')}.` : `No tracked trade for ${s.replace(/USDT$/, '') || 'that coin'}.`);
+    } else if (cmd === '/all') {
+      const on = (parts[1] || '').toLowerCase() !== 'off'; st.allOff = (st.allOff || []).filter(c => c !== id); if (!on) st.allOff.push(id);
+      await send(env, id, on ? 'All-setups alerts (Breakout and Pullback on the top gainers) are ON.' : 'All-setups alerts are OFF. You still get scalp and 4h alerts. Send /all on to turn them back on.');
     } else if (cmd === '/help') await send(env, id, HELP);
   }
   if (r.result.length) await tg(env, 'getUpdates', { offset: st.upd + 1, limit: 1, timeout: 0 });
@@ -148,6 +174,23 @@ async function scan(env, st, group) {
   return changed;
 }
 
+async function scanGainers(env, st, half) {
+  const g = (st.coins && st.coins.gainers) || []; if (!g.length) return false;
+  const mine = g.slice(0, 26).filter((_, i) => i % 2 === half);
+  const found = []; let okN = 0;
+  await Promise.all(mine.map(async s => { try { const c = await closed(s, '5m', 300, 300); okN++; const x = setups(c); if (x) found.push({ s, ...x }); } catch (e) {} }));
+  st.healthG = { at: Date.now(), ok: okN, of: mine.length, found: found.length };
+  const subs = st.chats.filter(c => !(st.allOff || []).includes(c));
+  for (const f of found) {
+    const key = `G|${f.s}|${f.type}|${f.t}`; if (st.sent[key]) continue; st.sent[key] = Date.now();
+    st.lastSig = st.lastSig || {}; st.lastSig[f.s] = { stop: f.stop, target: f.t2, at: Date.now() };
+    const c = f.s.replace(/USDT$/, '');
+    const text = `${f.type === 'Breakout' ? '🟢' : '🔵'} ${f.type} (All setups): ${c}/USDT (5m, top gainer)\nEntry ≈ ${fmt(f.entry)}\nStop loss ${fmt(f.stop)} (${f.riskPct.toFixed(1)}% risk)\nTarget 2R ${fmt(f.t2)} · 3R ${fmt(f.t3)}\nVolume ${f.volx.toFixed(1)}× · RSI ${Math.round(f.rsi)}\n(MEXC prices, check Binance before entering. /all off to stop these.)\n\nTook it? Send: /track ${c} YOUR_ENTRY`;
+    for (const chat of subs) await send(env, chat, text);
+  }
+  return true;
+}
+
 async function dbGet(env, k) { await env.DB.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)').run(); return env.DB.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first('v'); }
 async function dbPut(env, k, v) { await env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, v).run(); }
 
@@ -161,8 +204,9 @@ async function run(env) {
   if (Object.values(st.trades).some(l => l.length)) changed = (await checkTrades(env, st)) || changed;
   const m5 = Math.floor(Date.now() / 60000) % 5;
   if (m5 < GROUPS) changed = (await scan(env, st, m5)) || changed;
+  else changed = (await scanGainers(env, st, m5 - GROUPS)) || changed;
   delete st.coins;
-  if (changed || m5 < GROUPS) await dbPut(env, 'state', JSON.stringify(st));
+  await dbPut(env, 'state', JSON.stringify(st));
 }
 
 async function keyOf(token) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -174,12 +218,13 @@ export default {
     const ok = env.TELEGRAM_BOT_TOKEN && req.headers.get('x-key') === await keyOf(env.TELEGRAM_BOT_TOKEN);
     if (url.pathname === '/subscribers' && ok) { const st = JSON.parse(await dbGet(env, 'state') || '{}'); return Response.json(st.chats || []); }
     if (url.pathname === '/coins' && req.method === 'POST' && ok) {
-      let list = (await req.json()).filter(s => /^[A-Z0-9]{2,20}USDT$/.test(s));
+      const body = await req.json(), clean = a => (a || []).filter(s => /^[A-Z0-9]{2,20}USDT$/.test(s));
+      let list = clean(Array.isArray(body) ? body : body.active), gainers = clean(Array.isArray(body) ? [] : body.gainers);
       // Keep only coins MEXC can serve (some Binance coins aren't listed there).
-      try { const ok = new Set((await (await fetch('https://api.mexc.com/api/v3/defaultSymbols')).json()).data || []); if (ok.size) list = list.filter(s => ok.has(s)); } catch (e) {}
-      list = list.slice(0, GROUPS * PER_GROUP);
-      await dbPut(env, 'coins', JSON.stringify({ list, at: Date.now() }));
-      return Response.json({ ok: true, n: list.length });
+      try { const ok = new Set((await (await fetch('https://api.mexc.com/api/v3/defaultSymbols')).json()).data || []); if (ok.size) { list = list.filter(s => ok.has(s)); gainers = gainers.filter(s => ok.has(s)); } } catch (e) {}
+      list = list.slice(0, GROUPS * PER_GROUP); gainers = gainers.slice(0, 26);
+      await dbPut(env, 'coins', JSON.stringify({ list, gainers, at: Date.now() }));
+      return Response.json({ ok: true, n: list.length, gainers: gainers.length });
     }
     if (url.pathname === '/probe') {
       const out = {};
