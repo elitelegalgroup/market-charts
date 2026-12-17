@@ -174,6 +174,12 @@ export default {
       await dbPut(env, 'coins', JSON.stringify({ list, at: Date.now() }));
       return Response.json({ ok: true, n: list.length });
     }
+    if (url.pathname === '/probe') {
+      const out = {};
+      for (const h of HOSTS) { try { const r = await fetch(h + '/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=2'); out[h] = r.status; } catch (e) { out[h] = String(e.message || e).slice(0, 60); } }
+      out.colo = (req.cf && req.cf.colo) || null;
+      return Response.json(out);
+    }
     return new Response('Scalp signals worker is running.');
   },
 };
