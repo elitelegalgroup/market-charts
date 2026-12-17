@@ -129,7 +129,7 @@ async function main() {
     && !(Math.abs(+x.lastPrice - 1) < 0.03 && +x.highPrice / +x.lowPrice < 1.01) && +x.quoteVolume >= MIN_VOL && +x.lastPrice > 0);
   state.lastScan = Date.now(); state.lastCount = coins.length;
   if (WORKER_URL && TOKEN) {
-    const active = coins.filter(x => +x.quoteVolume >= 5e6).sort((a, b) => (+b.highPrice / +b.lowPrice) - (+a.highPrice / +a.lowPrice)).slice(0, 42).map(x => x.symbol);
+    const active = coins.filter(x => +x.quoteVolume >= 5e6).sort((a, b) => (+b.highPrice / +b.lowPrice) - (+a.highPrice / +a.lowPrice)).slice(0, 70).map(x => x.symbol); // the worker keeps the first 42 that MEXC lists
     try { await workerCoins(active); } catch (e) { console.log('Could not send coins to worker:', e.message); }
   }
   console.log(`Market ok=${ok} BTC=${M.p} avg50d=${M.avg.toFixed(0)}; scanning ${coins.length} coins on ${TF}`);

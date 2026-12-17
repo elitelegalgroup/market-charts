@@ -174,7 +174,10 @@ export default {
     const ok = env.TELEGRAM_BOT_TOKEN && req.headers.get('x-key') === await keyOf(env.TELEGRAM_BOT_TOKEN);
     if (url.pathname === '/subscribers' && ok) { const st = JSON.parse(await dbGet(env, 'state') || '{}'); return Response.json(st.chats || []); }
     if (url.pathname === '/coins' && req.method === 'POST' && ok) {
-      const list = (await req.json()).filter(s => /^[A-Z0-9]{2,20}USDT$/.test(s)).slice(0, GROUPS * PER_GROUP);
+      let list = (await req.json()).filter(s => /^[A-Z0-9]{2,20}USDT$/.test(s));
+      // Keep only coins MEXC can serve (some Binance coins aren't listed there).
+      try { const ok = new Set((await (await fetch('https://api.mexc.com/api/v3/defaultSymbols')).json()).data || []); if (ok.size) list = list.filter(s => ok.has(s)); } catch (e) {}
+      list = list.slice(0, GROUPS * PER_GROUP);
       await dbPut(env, 'coins', JSON.stringify({ list, at: Date.now() }));
       return Response.json({ ok: true, n: list.length });
     }
