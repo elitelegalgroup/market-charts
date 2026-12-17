@@ -177,6 +177,8 @@ export default {
     if (url.pathname === '/probe') {
       const out = {};
       for (const h of HOSTS) { try { const r = await fetch(h + '/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=2'); out[h] = r.status; } catch (e) { out[h] = String(e.message || e).slice(0, 60); } }
+      const alt = { mexc: 'https://api.mexc.com/api/v3/klines?symbol=BTCUSDT&interval=5m&limit=2', okx: 'https://www.okx.com/api/v5/market/candles?instId=BTC-USDT&bar=5m&limit=2', bybit: 'https://api.bybit.com/v5/market/kline?category=spot&symbol=BTCUSDT&interval=5&limit=2', kucoin: 'https://api.kucoin.com/api/v1/market/candles?type=5min&symbol=BTC-USDT', gate: 'https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=BTC_USDT&interval=5m&limit=2', bitget: 'https://api.bitget.com/api/v2/spot/market/candles?symbol=BTCUSDT&granularity=5min&limit=2' };
+      for (const [k, u] of Object.entries(alt)) { try { const r = await fetch(u); out[k] = r.status; } catch (e) { out[k] = String(e.message || e).slice(0, 60); } }
       out.colo = (req.cf && req.cf.colo) || null;
       return Response.json(out);
     }
