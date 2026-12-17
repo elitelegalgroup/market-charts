@@ -67,7 +67,7 @@ async function pool(arr, k, fn) { let i = 0; await Promise.all(Array.from({ leng
 
 // ---------- Telegram ----------
 async function tg(method, body) {
-  if (!TOKEN) return null;
+  if (!TOKEN) { console.log('No TELEGRAM_BOT_TOKEN set'); return null; }
   const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return r.json().catch(() => null);
 }
@@ -80,6 +80,7 @@ async function handleUpdates(state, M) {
   if (!TOKEN) return;
   const r = await tg('getUpdates', { offset: (state.upd || 0) + 1, timeout: 0, allowed_updates: ['message'] });
   if (!r || !r.ok) { console.log('getUpdates failed', r && r.description); return; }
+  console.log(`Telegram: ${r.result.length} new update(s)` + r.result.map(u => ` [${Object.keys(u).filter(k => k !== 'update_id').join(',')}${u.message ? ' ' + (u.message.chat && u.message.chat.type) + ' ' + JSON.stringify((u.message.text || '').slice(0, 10)) : ''}]`).join(''));
   for (const u of r.result) {
     state.upd = Math.max(state.upd || 0, u.update_id);
     const msg = u.message; if (!msg || !msg.chat || msg.chat.type !== 'private') continue;
